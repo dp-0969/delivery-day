@@ -4,11 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Agile Transformation &amp; Flow Diagnostic Dashboard</title>
-  <!-- Inter Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -21,16 +19,11 @@
       },
     };
   </script>
-  <!-- React 18 & ReactDOM 18 (UMD) -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <!-- Prop-types (required by Recharts UMD) -->
   <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
-  <!-- Recharts (UMD) -->
   <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
-  <!-- PapaParse -->
   <script crossorigin src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
-  <!-- Babel Standalone for in-browser JSX compilation -->
   <script crossorigin src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased">
@@ -49,12 +42,17 @@
       CartesianGrid,
       Tooltip,
       Legend,
-      Cell,
     } = window.Recharts || {};
 
-    // ========================================================================
-    // INLINE SVG ICONS (Clean standalone rendering without external icon deps)
-    // ========================================================================
+    // Added missing header normalizer required by auto-mapping & stage classifiers
+    function normHeader(h) {
+      return String(h || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     function Icon({ name, className = 'w-4 h-4' }) {
       const icons = {
         compass: (
@@ -135,22 +133,10 @@
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
           </svg>
         ),
-        shieldCheck: (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <polyline points="9 12 11 14 15 10" />
-          </svg>
-        ),
         clock: (
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
-          </svg>
-        ),
-        trendingUp: (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-            <polyline points="17 6 23 6 23 12" />
           </svg>
         ),
         checkCircle: (
@@ -190,124 +176,9 @@
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
         ),
-        chevronRight: (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
-        ),
       };
       return icons[name] || null;
     }
-
-    // ========================================================================
-    // 1. SAMPLE DATA GENERATOR (SINGLE TEAM: "Apollo Platform Team")
-    // ========================================================================
-
-    const SAMPLE_ACTIONABLE_AGILE_CSV = `Issue Key,Issue Type,Cycle Time,Lead Time,Blocked Days,Backlog,Selected,In Progress,Code Review,QA Testing,Done
-AP-101,Story,4.2,11.5,0.0,7.3,1.1,1.8,0.8,0.5,2026-01-08
-AP-102,Bug,1.4,2.1,0.0,0.7,0.2,0.7,0.3,0.2,2026-01-12
-AP-103,Story,12.8,24.0,3.5,11.2,2.4,4.2,3.1,3.1,2026-01-16
-AP-104,Task,0.2,1.0,0.0,0.8,0.1,0.1,0.0,0.0,2026-01-19
-AP-105,Story,9.6,18.2,2.0,8.6,1.5,2.1,4.2,1.8,2026-01-23
-AP-106,Bug,3.1,5.4,0.0,2.3,0.4,1.2,0.6,0.9,2026-01-28
-AP-107,Story,15.4,29.1,4.5,13.7,3.0,3.4,5.2,3.8,2026-01-31
-AP-108,Story,0.1,14.2,0.0,14.1,0.0,0.0,0.0,0.0,2026-01-31
-AP-109,Task,2.7,6.0,0.5,3.3,0.8,1.1,0.4,0.4,2026-02-05
-AP-110,Story,8.4,16.5,1.2,8.1,1.6,2.0,2.9,1.9,2026-02-10
-AP-111,Bug,1.9,3.8,0.0,1.9,0.3,0.8,0.4,0.4,2026-02-12
-AP-112,Story,14.1,27.0,5.0,12.9,2.8,2.5,4.8,4.0,2026-02-18
-AP-113,Story,6.5,13.2,0.8,6.7,1.1,1.9,1.8,1.7,2026-02-23
-AP-114,Task,0.3,2.2,0.0,1.9,0.0,0.1,0.0,0.0,2026-02-28
-AP-115,Story,11.2,22.4,2.8,11.2,2.1,2.6,3.9,2.6,2026-02-28
-AP-116,Bug,4.8,9.0,0.0,4.2,0.7,1.8,1.1,1.2,2026-03-05
-AP-117,Story,10.5,20.1,2.2,9.6,1.8,2.2,3.6,2.9,2026-03-11
-AP-118,Story,17.8,33.5,6.0,15.7,3.5,3.2,6.4,4.7,2026-03-17
-AP-119,Task,2.2,5.1,0.0,2.9,0.5,0.9,0.4,0.4,2026-03-20
-AP-120,Story,7.9,15.0,1.0,7.1,1.4,1.9,2.4,2.2,2026-03-25
-AP-121,Story,13.6,25.8,3.8,12.2,2.5,2.4,4.9,3.8,2026-03-31
-AP-122,Bug,0.2,1.5,0.0,1.3,0.0,0.1,0.0,0.0,2026-03-31
-AP-123,Story,9.1,17.4,1.5,8.3,1.5,2.0,3.2,2.4,2026-04-07
-AP-124,Story,12.3,23.5,3.0,11.2,2.2,2.7,4.1,3.3,2026-04-14
-AP-125,Task,3.4,7.2,0.4,3.8,0.6,1.3,0.7,0.8,2026-04-17
-AP-126,Story,16.2,31.0,5.2,14.8,3.1,2.9,5.8,4.4,2026-04-22
-AP-127,Bug,2.5,4.9,0.0,2.4,0.4,1.1,0.5,0.5,2026-04-27
-AP-128,Story,11.8,21.9,2.6,10.1,2.0,2.4,4.2,3.2,2026-04-30
-AP-129,Story,8.7,16.8,1.4,8.1,1.4,1.8,2.9,2.6,2026-05-06
-AP-130,Story,14.9,28.4,4.4,13.5,2.7,2.6,5.4,4.2,2026-05-12
-AP-131,Task,1.8,4.0,0.0,2.2,0.4,0.8,0.3,0.3,2026-05-15
-AP-132,Story,10.2,19.3,2.0,9.1,1.7,2.1,3.6,2.8,2026-05-20
-AP-133,Bug,3.6,6.8,0.5,3.2,0.6,1.4,0.8,0.8,2026-05-26
-AP-134,Story,18.4,35.2,6.5,16.8,3.6,3.5,6.6,4.7,2026-05-29
-AP-135,Story,7.4,14.5,0.9,7.1,1.3,1.7,2.3,2.1,2026-06-04
-AP-136,Story,13.1,24.9,3.2,11.8,2.4,2.5,4.6,3.6,2026-06-10
-AP-137,Task,2.9,5.8,0.2,2.9,0.5,1.2,0.6,0.6,2026-06-15
-AP-138,Story,15.7,30.2,4.9,14.5,2.9,2.8,5.7,4.3,2026-06-19
-AP-139,Story,9.4,17.9,1.7,8.5,1.6,1.9,3.1,2.8,2026-06-24
-AP-140,Story,12.6,23.8,3.1,11.2,2.3,2.4,4.4,3.5,2026-06-30
-AP-141,Story,19.5,38.0,7.0,18.5,4.0,4.5,6.0,5.0,
-AP-142,Story,14.0,26.0,3.5,12.0,3.0,3.5,4.5,3.0,
-AP-143,Bug,6.2,10.5,1.0,4.3,1.0,2.2,1.8,1.2,
-AP-144,Story,22.0,41.0,8.0,19.0,4.5,5.0,7.0,5.5,
-AP-145,Task,4.5,8.0,0.0,3.5,1.0,1.5,1.2,0.8,
-AP-146,Story,11.0,20.0,2.0,9.0,2.0,2.5,3.8,2.7,
-AP-147,Bug,8.8,14.2,2.5,5.4,1.5,2.8,2.7,1.8,
-AP-148,Story,16.5,31.5,5.0,15.0,3.2,3.8,5.5,4.0,
-AP-199,Story,6.0,11.0,0.0,5.0,1.0,2.0,1.5,1.5,2026-04-18`;
-
-    const SAMPLE_JIRA_CSV = `Issue Key,Summary,Issue Type,Priority,Status,Assignee,Components,Labels,Sprint,Parent,Created,Resolved
-AP-101,OAuth token refresh edge case,Story,High,Done,Maya Lin,Auth Service,security;flow-core,Sprint 14,EP-10 Auth Hardening,2025-12-28,2026-01-08
-AP-102,Fix null pointer on profile avatar,Bug,Medium,Done,Liam Vance,Web UI,quick-fix,Sprint 14,EP-12 UI Polish,2026-01-10,2026-01-12
-AP-103,Migrate billing webhook consumer,Story,Highest,Done,Noah Patel,Billing Core,migration;high-risk,Sprint 14,EP-14 Billing v2,2025-12-23,2026-01-16
-AP-104,Update lint config for CI runner,Task,Low,Done,Elena Rostova,DevEx,tooling,Sprint 15,EP-11 Platform Ops,2026-01-18,2026-01-19
-AP-105,Role-based permissions audit endpoint,Story,High,Done,Maya Lin,Auth Service,security;compliance,Sprint 15,EP-10 Auth Hardening,2026-01-05,2026-01-23
-AP-106,Date picker timezone offset in Safari,Bug,Medium,Done,Liam Vance,Web UI,browser-bug,Sprint 15,EP-12 UI Polish,2026-01-22,2026-01-28
-AP-107,Idempotency keys for ledger writes,Story,Highest,Done,Noah Patel,Billing Core,data-integrity;high-risk,Sprint 15,EP-14 Billing v2,2026-01-02,2026-01-31
-AP-108,Bulk close stale test tickets,Story,Low,Done,Elena Rostova,Platform API,cleanup,Sprint 15,EP-11 Platform Ops,2026-01-17,2026-01-31
-AP-109,Add structured JSON log fields,Task,Medium,Done,Elena Rostova,DevEx,observability,Sprint 16,EP-11 Platform Ops,2026-01-30,2026-02-05
-AP-110,SSO SAML metadata refresh job,Story,High,Done,Maya Lin,Auth Service,sso;flow-core,Sprint 16,EP-10 Auth Hardening,2026-01-24,2026-02-10
-AP-111,CSV export truncates long notes,Bug,Medium,Done,Liam Vance,Web UI,export,Sprint 16,EP-12 UI Polish,2026-02-08,2026-02-12
-AP-112,Multi-currency FX rate caching,Story,Highest,Done,Noah Patel,Billing Core,fx;high-risk,Sprint 16,EP-14 Billing v2,2026-01-22,2026-02-18
-AP-113,Rate limiter Redis Lua script,Story,High,Done,Maya Lin,Platform API,performance;flow-core,Sprint 17,EP-11 Platform Ops,2026-02-10,2026-02-23
-AP-114,Bump Node runtime in Dockerfile,Task,Low,Done,Elena Rostova,DevEx,tooling,Sprint 17,EP-11 Platform Ops,2026-02-26,2026-02-28
-AP-115,Invoice PDF async worker retry,Story,High,Done,Noah Patel,Billing Core,async;reliability,Sprint 17,EP-14 Billing v2,2026-02-06,2026-02-28
-AP-116,Broken breadcrumb link on settings,Bug,Low,Done,Liam Vance,Web UI,ui-polish,Sprint 18,EP-12 UI Polish,2026-02-24,2026-03-05
-AP-117,API key rotation grace period,Story,High,Done,Maya Lin,Auth Service,security;flow-core,Sprint 18,EP-10 Auth Hardening,2026-02-19,2026-03-11
-AP-118,Ledger reconciliation batch job,Story,Highest,Done,Noah Patel,Billing Core,data-integrity;high-risk,Sprint 18,EP-14 Billing v2,2026-02-12,2026-03-17
-AP-119,Automate preview DB seed script,Task,Medium,Done,Elena Rostova,DevEx,dx,Sprint 18,EP-11 Platform Ops,2026-03-15,2026-03-20
-AP-120,Webhook signature verification,Story,High,Done,Maya Lin,Auth Service,security,Sprint 19,EP-10 Auth Hardening,2026-03-10,2026-03-25
-AP-121,Payout settlement dispute flow,Story,Highest,Done,Noah Patel,Billing Core,payouts;high-risk,Sprint 19,EP-14 Billing v2,2026-03-05,2026-03-31
-AP-122,Quick-fix typo in billing modal,Bug,Low,Done,Liam Vance,Web UI,quick-fix,Sprint 19,EP-12 UI Polish,2026-03-30,2026-03-31
-AP-123,SCIM user provisioning sync,Story,High,Done,Maya Lin,Auth Service,sso;enterprise,Sprint 20,EP-15 Enterprise SSO,2026-03-21,2026-04-07
-AP-124,Usage metering event deduplication,Story,High,Done,Noah Patel,Billing Core,metering;flow-core,Sprint 20,EP-14 Billing v2,2026-03-22,2026-04-14
-AP-125,Add Playwright smoke test job,Task,Medium,Done,Elena Rostova,DevEx,qa-automation,Sprint 20,EP-11 Platform Ops,2026-04-10,2026-04-17
-AP-126,Proration calculation on plan upgrade,Story,Highest,Done,Noah Patel,Billing Core,billing;high-risk,Sprint 21,EP-14 Billing v2,2026-03-22,2026-04-22
-AP-127,Filter chip clear button focus ring,Bug,Low,Done,Liam Vance,Web UI,accessibility,Sprint 21,EP-12 UI Polish,2026-04-22,2026-04-27
-AP-128,Audit log export streaming endpoint,Story,High,Done,Maya Lin,Platform API,compliance;enterprise,Sprint 21,EP-15 Enterprise SSO,2026-04-08,2026-04-30
-AP-129,Session revocation on password reset,Story,High,Done,Maya Lin,Auth Service,security,Sprint 22,EP-10 Auth Hardening,2026-04-19,2026-05-06
-AP-130,Tax exemption certificate validation,Story,Highest,Done,Noah Patel,Billing Core,tax;compliance,Sprint 22,EP-14 Billing v2,2026-04-14,2026-05-12
-AP-131,Improve CI cache hit ratio,Task,Medium,Done,Elena Rostova,DevEx,tooling,Sprint 22,EP-11 Platform Ops,2026-05-11,2026-05-15
-AP-132,Custom domain TLS cert status check,Story,High,Done,Maya Lin,Platform API,enterprise,Sprint 23,EP-15 Enterprise SSO,2026-05-01,2026-05-20
-AP-133,Chart tooltip clip on mobile view,Bug,Medium,Done,Liam Vance,Web UI,mobile,Sprint 23,EP-12 UI Polish,2026-05-19,2026-05-26
-AP-134,Automated dunning retry schedule,Story,Highest,Done,Noah Patel,Billing Core,billing;high-risk,Sprint 23,EP-14 Billing v2,2026-04-24,2026-05-29
-AP-135,IP allowlist enforcement middleware,Story,High,Done,Maya Lin,Auth Service,security;enterprise,Sprint 24,EP-15 Enterprise SSO,2026-05-21,2026-06-04
-AP-136,Metered overage invoice line items,Story,High,Done,Noah Patel,Billing Core,metering,Sprint 24,EP-14 Billing v2,2026-05-16,2026-06-10
-AP-137,Add OpenAPI schema drift check,Task,Medium,Done,Elena Rostova,DevEx,dx,Sprint 24,EP-11 Platform Ops,2026-06-09,2026-06-15
-AP-138,Multi-org billing hierarchy rollup,Story,Highest,Done,Noah Patel,Billing Core,enterprise;high-risk,Sprint 24,EP-14 Billing v2,2026-05-20,2026-06-19
-AP-139,OAuth consent scope granularity,Story,High,Done,Maya Lin,Auth Service,security,Sprint 25,EP-15 Enterprise SSO,2026-06-06,2026-06-24
-AP-140,Credit note refund webhook flow,Story,High,Done,Noah Patel,Billing Core,billing,Sprint 25,EP-14 Billing v2,2026-06-06,2026-06-30
-AP-141,Enterprise SSO JIT provisioning,Story,Highest,Code Review,Maya Lin,Auth Service,enterprise;sso,Sprint 25,EP-15 Enterprise SSO,2026-05-04,
-AP-142,Usage alert threshold notifications,Story,High,QA Testing,Noah Patel,Billing Core,metering;flow-core,Sprint 25,EP-14 Billing v2,2026-05-22,
-AP-143,Table sort indicator misaligned,Bug,Medium,In Progress,Liam Vance,Web UI,ui-polish,Sprint 25,EP-12 UI Polish,2026-06-19,
-AP-144,Ledger partition archival worker,Story,Highest,Code Review,Noah Patel,Billing Core,data-integrity;high-risk,Sprint 25,EP-14 Billing v2,2026-04-28,
-AP-145,Upgrade Terraform provider version,Task,Low,In Progress,Elena Rostova,DevEx,tooling,Sprint 25,EP-11 Platform Ops,2026-06-22,
-AP-146,SCIM group mapping sync,Story,High,QA Testing,Maya Lin,Auth Service,enterprise;sso,Sprint 25,EP-15 Enterprise SSO,2026-06-10,
-AP-147,Stale token error banner loop,Bug,High,In Progress,Liam Vance,Web UI,auth-ui,Sprint 25,EP-12 UI Polish,2026-06-15,
-AP-148,Real-time balance cache invalidation,Story,Highest,Code Review,Noah Patel,Billing Core,caching;high-risk,Sprint 25,EP-14 Billing v2,2026-05-18,
-AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,Platform API,cleanup,Sprint 25,EP-11 Platform Ops,2026-06-01,`;
-
-    // ========================================================================
-    // 2. STATISTICAL, DATE & SCHEMA DETECTION UTILITIES
-    // ========================================================================
 
     function calculatePercentile(values, percentile) {
       if (!Array.isArray(values) || values.length === 0) return null;
@@ -323,26 +194,7 @@ AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,P
       const weight = index - lower;
 
       if (upper >= sorted.length) return Number(sorted[sorted.length - 1].toFixed(1));
-      const val = sorted[lower] * (1 - weight) + sorted[upper] * weight;
-      return Number(val.toFixed(1));
-    }
-
-    function parseNum(val) {
-      if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-      if (val === null || val === undefined) return null;
-      const cleaned = String(val).replace(/days?|d|,|\s+/gi, '').trim();
-      if (!cleaned) return null;
-      const num = Number(cleaned);
-      return Number.isFinite(num) ? num : null;
-    }
-
-    function parseDateSafe(val) {
-      if (!val) return null;
-      const str = String(val).trim();
-      if (!str) return null;
-      if (/^-?\d+(\.\d+)?$/.test(str)) return null;
-      const d = new Date(str);
-      return Number.isNaN(d.getTime()) ? null : d;
+      return Number((sorted[lower] * (1 - weight) + sorted[upper] * weight).toFixed(1));
     }
 
     function getMonthKeyAndLabel(date) {
@@ -350,755 +202,523 @@ AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,P
       const year = date.getUTCFullYear();
       const monthIdx = date.getUTCMonth();
       const monthNum = String(monthIdx + 1).padStart(2, '0');
-      const key = `${year}-${monthNum}`;
       const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return { key, label: `${monthNames[monthIdx]} ${year}`, sortKey: key };
+      return { key: `${year}-${monthNum}`, label: `${monthNames[monthIdx]} ${year}` };
     }
 
     function getQuarterKeyAndLabel(date) {
       if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
       const year = date.getUTCFullYear();
       const q = Math.floor(date.getUTCMonth() / 3) + 1;
-      return { key: `${year}-Q${q}`, label: `Q${q} ${year}`, sortKey: `${year}-Q${q}` };
+      return { key: `${year}-Q${q}`, label: `Q${q} ${year}` };
     }
 
-    function daysSinceDate(date, referenceDate) {
-      if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
-      const diffMs = referenceDate.getTime() - date.getTime();
-      return Math.max(0, Number((diffMs / (1000 * 60 * 60 * 24)).toFixed(1)));
+    const MAPPING_FIELDS = [
+      { id: 'key', label: 'Issue Key / ID', required: true },
+      { id: 'summary', label: 'Summary / Title', required: false },
+      { id: 'status', label: 'Status', required: true },
+      { id: 'issuetype', label: 'Issue Type', required: false },
+      { id: 'priority', label: 'Priority', required: false },
+      { id: 'created', label: 'Created Date', required: true },
+      { id: 'resolved', label: 'Resolved / Completed Date', required: false },
+      { id: 'updated', label: 'Updated Date', required: false },
+      { id: 'assignee', label: 'Assignee', required: false },
+      { id: 'components', label: 'Components', required: false },
+      { id: 'labels', label: 'Labels', required: false },
+      { id: 'sprint', label: 'Sprint', required: false },
+      { id: 'parent', label: 'Parent / Epic', required: false },
+    ];
+
+    function stripBom(text) {
+      if (typeof text !== 'string') return '';
+      return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
     }
 
-    function normHeader(h) {
-      return String(h || '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
+    function parseJiraDateSafe(val) {
+      if (val === null || val === undefined) return null;
+      const str = String(val).trim();
+      if (!str || /^-?\d+(\.\d+)?$/.test(str)) return null;
 
-    function detectKeyColumn(headers = []) {
-      const candidates = ['issue key', 'key', 'issue id', 'id', 'ticket', 'card'];
-      for (const cand of candidates) {
-        const found = headers.find((h) => normHeader(h) === cand);
-        if (found) return found;
+      const normalized = str.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+      const direct = new Date(normalized);
+      if (!Number.isNaN(direct.getTime())) return direct;
+
+      const slashMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(.*))?$/);
+      if (slashMatch) {
+        const p1 = Number(slashMatch[1]);
+        const p2 = Number(slashMatch[2]);
+        let year = Number(slashMatch[3]);
+        if (year < 100) year += year >= 70 ? 1900 : 2000;
+        const timePart = slashMatch[4] ? ` ${slashMatch[4]}` : 'T00:00:00Z';
+        const day = p1 > 12 ? p1 : p2;
+        const month = p1 > 12 ? p2 : p1;
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+          const parsedSlash = new Date(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}${timePart}`);
+          if (!Number.isNaN(parsedSlash.getTime())) return parsedSlash;
+        }
       }
-      const partial = headers.find((h) => {
-        const n = normHeader(h);
-        return n.includes('key') || n.includes('issue id');
-      });
-      return partial || headers[0] || 'Issue Key';
+      return null;
     }
 
-    function detectWorkflowStages(aaHeaders = [], aaRows = []) {
-      const excludedExact = new Set([
-        'issue key',
-        'key',
-        'id',
-        'issue id',
-        'issue type',
-        'type',
-        'cycle time',
-        'lead time',
-        'blocked days',
-        'blocked time',
-        'total cycle time',
-        'total lead time',
-        'summary',
-        'status',
-        'assignee',
-        'priority',
-        'sprint',
-        'parent',
-        'epic',
-        'labels',
-        'components',
-        'created',
-        'resolved',
-        'updated',
-      ]);
+    function formatShortDate(d) {
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '—';
+      return d.toISOString().slice(0, 10);
+    }
 
-      const stageCandidates = aaHeaders.filter((h) => {
-        const n = normHeader(h);
-        if (!n || excludedExact.has(n)) return false;
-        let numericOrDateCount = 0;
-        const sampleSize = Math.min(aaRows.length, 25);
-        for (let i = 0; i < sampleSize; i++) {
-          const val = aaRows[i]?.[h];
-          if (parseNum(val) !== null || parseDateSafe(val) !== null) {
-            numericOrDateCount++;
+    function daysBetween(startDate, endDate) {
+      if (!(startDate instanceof Date) || Number.isNaN(startDate.getTime())) return null;
+      if (!(endDate instanceof Date) || Number.isNaN(endDate.getTime())) return null;
+      return Math.max(0, Number(((endDate.getTime() - startDate.getTime()) / 86400000).toFixed(1)));
+    }
+
+    function autoMapJiraHeaders(headers = []) {
+      const candidates = {
+        key: ['issue key', 'key', 'issue id', 'id', 'ticket', 'card'],
+        summary: ['summary', 'title', 'name'],
+        status: ['status', 'issue status', 'state'],
+        issuetype: ['issue type', 'issuetype', 'type'],
+        priority: ['priority'],
+        created: ['created', 'created date', 'date created', 'creation date'],
+        resolved: ['resolved', 'resolution date', 'resolved date', 'date resolved', 'closed', 'closed date', 'completed', 'done date'],
+        updated: ['updated', 'updated date', 'last updated', 'date updated'],
+        assignee: ['assignee', 'owner', 'assigned to'],
+        components: ['components', 'component'],
+        labels: ['labels', 'label', 'tags'],
+        sprint: ['sprint', 'sprints'],
+        parent: ['parent', 'parent key', 'parent summary', 'epic', 'epic link'],
+      };
+
+      const mapping = {};
+      for (const field of MAPPING_FIELDS) {
+        const list = candidates[field.id] || [];
+        let matched = null;
+        for (const cand of list) {
+          const exact = headers.find((h) => normHeader(h) === cand);
+          if (exact) {
+            matched = exact;
+            break;
           }
         }
-        return (
-          numericOrDateCount > 0 ||
-          n.includes('done') ||
-          n.includes('progress') ||
-          n.includes('review') ||
-          n.includes('qa') ||
-          n.includes('backlog') ||
-          n.includes('selected') ||
-          n.includes('todo') ||
-          n.includes('blocked')
-        );
-      });
-
-      const stages = stageCandidates.length > 0 ? stageCandidates : ['Backlog', 'In Progress', 'Code Review', 'QA Testing', 'Done'];
-
-      return stages.map((colName, idx) => {
-        const n = normHeader(colName);
-        let mode = 'active';
-        if (n.includes('done') || n.includes('closed') || n.includes('resolved') || n.includes('released') || idx === stages.length - 1) {
-          mode = 'done';
-        } else if (
-          n.includes('backlog') ||
-          n.includes('selected') ||
-          n.includes('to do') ||
-          n.includes('todo') ||
-          n.includes('queue') ||
-          n.includes('wait') ||
-          n.includes('blocked') ||
-          n.includes('impediment') ||
-          n.includes('ready')
-        ) {
-          mode = 'wait';
+        if (!matched && list.length > 0) {
+          matched =
+            headers.find((h) => {
+              const nh = normHeader(h);
+              return list.some((c) => nh.includes(c));
+            }) || '';
         }
-        return {
-          id: colName,
-          label: colName,
-          mode,
-        };
-      });
-    }
-
-    function detectJiraDimensions(jiraHeaders = []) {
-      const knownMap = [
-        { key: 'issuetype', matches: ['issue type', 'issuetype', 'type'], label: 'Issue Type' },
-        { key: 'priority', matches: ['priority'], label: 'Priority' },
-        { key: 'status', matches: ['status'], label: 'Jira Status' },
-        { key: 'assignee', matches: ['assignee', 'owner'], label: 'Assignee' },
-        { key: 'components', matches: ['components', 'component'], label: 'Components' },
-        { key: 'labels', matches: ['labels', 'label', 'tags'], label: 'Labels' },
-        { key: 'sprint', matches: ['sprint', 'sprints'], label: 'Sprint' },
-        { key: 'parent', matches: ['parent', 'epic', 'epic link', 'parent key'], label: 'Epic / Parent' },
-      ];
-
-      const detected = [];
-      for (const item of knownMap) {
-        const matchedHeader = jiraHeaders.find((h) => item.matches.includes(normHeader(h)));
-        if (matchedHeader) {
-          detected.push({
-            id: item.key,
-            header: matchedHeader,
-            label: item.label,
-            isMultiValue: item.key === 'labels' || item.key === 'components' || item.key === 'sprint',
-          });
-        }
+        mapping[field.id] = matched || '';
       }
-      return detected;
+      return mapping;
     }
 
-    function extractDimensionValues(row, dim) {
-      if (!row || !dim) return [];
-      const raw = row[dim.header];
-      if (raw === null || raw === undefined || String(raw).trim() === '') return ['Unassigned / None'];
+    function isCompletedStatus(statusText, resolvedDate) {
+      if (resolvedDate instanceof Date && !Number.isNaN(resolvedDate.getTime())) return true;
+      const s = String(statusText || '').toLowerCase().trim();
+      if (!s) return false;
+      return (
+        s.includes('done') ||
+        s.includes('closed') ||
+        s.includes('resolved') ||
+        s.includes('complete') ||
+        s.includes('cancelled') ||
+        s.includes('canceled') ||
+        s.includes('released')
+      );
+    }
+
+    function classifyWorkflowStageMode(stageLabel) {
+      const n = normHeader(stageLabel);
+      if (n.includes('done') || n.includes('closed') || n.includes('resolved') || n.includes('complete') || n.includes('released')) {
+        return 'done';
+      }
+      if (
+        n.includes('backlog') ||
+        n.includes('to do') ||
+        n.includes('todo') ||
+        n.includes('open') ||
+        n.includes('new') ||
+        n.includes('selected') ||
+        n.includes('ready') ||
+        n.includes('queue') ||
+        n.includes('wait') ||
+        n.includes('blocked') ||
+        n.includes('hold') ||
+        n.includes('pending')
+      ) {
+        return 'wait';
+      }
+      return 'active';
+    }
+
+    function extractFieldValues(row, colHeader, isMultiValue) {
+      if (!row || !colHeader) return ['Unspecified'];
+      const raw = row[colHeader];
+      if (raw === null || raw === undefined || String(raw).trim() === '') return ['None / Blank'];
       const str = String(raw).trim();
-      if (dim.isMultiValue) {
-        const parts = str
-          .split(/[;|,]/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+      if (isMultiValue) {
+        const parts = str.split(/[;|,]/).map((s) => s.trim()).filter(Boolean);
         return parts.length > 0 ? parts : [str];
       }
       return [str];
     }
 
-    // ========================================================================
-    // 3. DATA JOINING & ENRICHMENT ENGINE
-    // ========================================================================
+    function buildImportDiagnostics(rows, headers, mapping) {
+      const warnings = [];
+      const rowCount = rows.length;
 
-    function joinAndEnrichRecords(aaRows, aaHeaders, jiraRows, jiraHeaders, workflowStages, dimensions) {
-      const aaKeyCol = detectKeyColumn(aaHeaders);
-      const jiraKeyCol = detectKeyColumn(jiraHeaders);
+      if (rowCount === 0) {
+        warnings.push({ level: 'error', message: 'No data rows found in the uploaded CSV after skipping empty lines.' });
+        return { rowCount, warnings };
+      }
 
-      const ctCol = aaHeaders.find((h) => normHeader(h).includes('cycle time')) || 'Cycle Time';
-      const ltCol = aaHeaders.find((h) => normHeader(h).includes('lead time')) || 'Lead Time';
-      const blkCol = aaHeaders.find((h) => normHeader(h).includes('blocked')) || 'Blocked Days';
+      if (!mapping.key) warnings.push({ level: 'error', message: 'Could not auto-detect an Issue Key / ID column.' });
+      if (!mapping.status) warnings.push({ level: 'warn', message: 'No Status column mapped.' });
+      if (!mapping.created) warnings.push({ level: 'warn', message: 'No Created Date column mapped.' });
+      if (!mapping.resolved) warnings.push({ level: 'info', message: 'No Resolved Date column mapped; using Updated Date or status text where available.' });
 
-      const createdCol = jiraHeaders.find((h) => normHeader(h).includes('created')) || 'Created';
-      const resolvedCol = jiraHeaders.find((h) => normHeader(h).includes('resolved') || normHeader(h).includes('closed')) || 'Resolved';
-      const summaryCol = jiraHeaders.find((h) => normHeader(h).includes('summary') || normHeader(h).includes('title')) || 'Summary';
-
-      const aaMap = new Map();
-      aaRows.forEach((row, idx) => {
-        const k = String(row[aaKeyCol] || '').trim();
-        if (k) aaMap.set(k, { row, idx });
+      let unparseableCreatedCount = 0;
+      let unparseableResolvedCount = 0;
+      rows.forEach((r) => {
+        if (mapping.created && String(r[mapping.created] || '').trim() && !parseJiraDateSafe(r[mapping.created])) {
+          unparseableCreatedCount++;
+        }
+        if (mapping.resolved && String(r[mapping.resolved] || '').trim() && !parseJiraDateSafe(r[mapping.resolved])) {
+          unparseableResolvedCount++;
+        }
       });
 
-      const jiraMap = new Map();
-      jiraRows.forEach((row, idx) => {
-        const k = String(row[jiraKeyCol] || '').trim();
-        if (k) jiraMap.set(k, { row, idx });
-      });
+      if (unparseableCreatedCount > 0) {
+        warnings.push({ level: 'warn', message: `${unparseableCreatedCount} row(s) had unparseable Created dates.` });
+      }
+      if (unparseableResolvedCount > 0) {
+        warnings.push({ level: 'warn', message: `${unparseableResolvedCount} row(s) had unparseable Resolved dates.` });
+      }
 
-      const allKeys = Array.from(new Set([...aaMap.keys(), ...jiraMap.keys()]));
+      return { rowCount, warnings };
+    }
+
+    function processJiraRecords(rows, mapping, stageModeOverrides = {}) {
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return { records: [], detectedStatuses: [], referenceDate: new Date() };
+      }
 
       let maxDateMs = 0;
-      const scanDates = (d) => {
-        if (d && d.getTime() > maxDateMs) maxDateMs = d.getTime();
+      const scanDate = (d) => {
+        if (d && !Number.isNaN(d.getTime()) && d.getTime() > maxDateMs) maxDateMs = d.getTime();
       };
-      aaRows.forEach((r) => {
-        workflowStages.forEach((s) => {
-          if (s.mode === 'done') scanDates(parseDateSafe(r[s.id]));
-        });
+
+      const parsedPre = rows.map((row, idx) => {
+        const createdDate = mapping.created ? parseJiraDateSafe(row[mapping.created]) : null;
+        const resolvedDate = mapping.resolved ? parseJiraDateSafe(row[mapping.resolved]) : null;
+        const updatedDate = mapping.updated ? parseJiraDateSafe(row[mapping.updated]) : null;
+        scanDate(createdDate);
+        scanDate(resolvedDate);
+        scanDate(updatedDate);
+        return { row, idx, createdDate, resolvedDate, updatedDate };
       });
-      jiraRows.forEach((r) => {
-        scanDates(parseDateSafe(r[createdCol]));
-        scanDates(parseDateSafe(r[resolvedCol]));
-      });
-      const referenceDate = maxDateMs > 0 ? new Date(maxDateMs + 86400000) : new Date();
 
-      let matchedCount = 0;
-      let aaOnlyCount = 0;
-      let jiraOnlyCount = 0;
+      const referenceDate = maxDateMs > 0 ? new Date(maxDateMs) : new Date();
+      const statusSet = new Set();
 
-      const records = allKeys.map((key) => {
-        const aaEntry = aaMap.get(key);
-        const jiraEntry = jiraMap.get(key);
-        const inAA = Boolean(aaEntry);
-        const inJira = Boolean(jiraEntry);
+      const records = parsedPre.map(({ row, idx, createdDate, resolvedDate, updatedDate }) => {
+        const rawKey = mapping.key ? String(row[mapping.key] || '').trim() : '';
+        const key = rawKey || `ROW-${idx + 1}`;
+        const summary = mapping.summary ? String(row[mapping.summary] || '').trim() || '(No summary)' : '(No summary column mapped)';
+        const status = mapping.status ? String(row[mapping.status] || '').trim() || 'Unmapped Status' : 'Status Not Mapped';
+        statusSet.add(status);
 
-        if (inAA && inJira) matchedCount++;
-        else if (inAA) aaOnlyCount++;
-        else if (inJira) jiraOnlyCount++;
+        const completed = isCompletedStatus(status, resolvedDate);
+        const effectiveCompletionDate = resolvedDate || (completed ? updatedDate : null);
 
-        const aaRow = aaEntry?.row || {};
-        const jiraRow = jiraEntry?.row || {};
+        const jiraSpanDays = completed && createdDate && effectiveCompletionDate ? daysBetween(createdDate, effectiveCompletionDate) : null;
+        const openAgeDays = !completed
+          ? createdDate
+            ? daysBetween(createdDate, referenceDate)
+            : updatedDate
+            ? daysBetween(updatedDate, referenceDate)
+            : null
+          : null;
 
-        const stageTimes = {};
-        let doneDate = null;
-        let activeTimeSum = 0;
-        let waitTimeSum = 0;
-        let totalStageTimeSum = 0;
-
-        workflowStages.forEach((stage) => {
-          const rawVal = aaRow[stage.id];
-          if (stage.mode === 'done') {
-            const parsedDate = parseDateSafe(rawVal);
-            if (parsedDate) doneDate = parsedDate;
-            const numVal = parseNum(rawVal);
-            stageTimes[stage.id] = numVal ?? 0;
-          } else {
-            const numVal = parseNum(rawVal);
-            const days = numVal !== null ? Math.max(0, numVal) : 0;
-            stageTimes[stage.id] = days;
-            totalStageTimeSum += days;
-            if (stage.mode === 'active') activeTimeSum += days;
-            if (stage.mode === 'wait') waitTimeSum += days;
-          }
-        });
-
-        const createdDate = parseDateSafe(jiraRow[createdCol]);
-        const resolvedDate = parseDateSafe(jiraRow[resolvedCol]) || doneDate;
-
-        let cycleTime = parseNum(aaRow[ctCol]);
-        if (cycleTime === null && totalStageTimeSum > 0) {
-          cycleTime = Number(totalStageTimeSum.toFixed(1));
-        }
-
-        let leadTime = parseNum(aaRow[ltCol]);
-        if (leadTime === null && createdDate && resolvedDate) {
-          leadTime = Math.max(0, Number(((resolvedDate.getTime() - createdDate.getTime()) / 86400000).toFixed(1)));
-        } else if (leadTime === null && cycleTime !== null) {
-          leadTime = cycleTime;
-        }
-
-        const blockedDays = Math.max(0, parseNum(aaRow[blkCol]) ?? 0);
-
-        const jiraStatusStr = String(jiraRow[dimensions.find((d) => d.id === 'status')?.header || 'Status'] || '').toLowerCase();
-        const isCompleted =
-          Boolean(resolvedDate) ||
-          Boolean(doneDate) ||
-          jiraStatusStr.includes('done') ||
-          jiraStatusStr.includes('closed') ||
-          jiraStatusStr.includes('resolved');
-
-        const anchorDate = isCompleted ? resolvedDate || doneDate || createdDate : createdDate || referenceDate;
+        const anchorDate = completed ? effectiveCompletionDate || createdDate || updatedDate : createdDate || updatedDate || effectiveCompletionDate;
         const monthInfo = getMonthKeyAndLabel(anchorDate);
         const quarterInfo = getQuarterKeyAndLabel(anchorDate);
 
-        const ageDays = !isCompleted
-          ? cycleTime !== null && cycleTime > 0
-            ? cycleTime
-            : createdDate
-            ? daysSinceDate(createdDate, referenceDate)
-            : 0
-          : null;
-
-        const denominator = totalStageTimeSum > 0 ? totalStageTimeSum : cycleTime && cycleTime > 0 ? cycleTime : 0;
-        const flowEfficiency = denominator > 0 && activeTimeSum > 0 ? Math.min(100, Number(((activeTimeSum / denominator) * 100).toFixed(1))) : null;
-
         const dimValues = {};
-        dimensions.forEach((d) => {
-          dimValues[d.id] = inJira ? extractDimensionValues(jiraRow, d) : ['Unjoined (No Jira Row)'];
-        });
-
-        if (!dimValues.issuetype && aaRow['Issue Type']) {
-          dimValues.issuetype = [String(aaRow['Issue Type']).trim()];
+        const multiFields = new Set(['labels', 'components', 'sprint']);
+        for (const f of MAPPING_FIELDS) {
+          if (['key', 'summary', 'created', 'resolved', 'updated'].includes(f.id)) continue;
+          if (mapping[f.id]) dimValues[f.id] = extractFieldValues(row, mapping[f.id], multiFields.has(f.id));
         }
+
+        const lowerStatus = status.toLowerCase();
+        const labelStr = (dimValues.labels || []).join(' ').toLowerCase();
+        const isFlaggedBlocked = lowerStatus.includes('block') || lowerStatus.includes('impediment') || labelStr.includes('blocked');
 
         return {
           key,
-          summary: jiraRow[summaryCol] || aaRow['Summary'] || (inAA ? 'ActionableAgile record (no Jira summary)' : 'Jira record (no ActionableAgile flow row)'),
-          inAA,
-          inJira,
-          joinStatus: inAA && inJira ? 'Matched' : inAA ? 'AA Only' : 'Jira Only',
-          isCompleted,
-          cycleTime,
-          leadTime,
-          blockedDays,
-          stageTimes,
-          activeTime: Number(activeTimeSum.toFixed(1)),
-          waitTime: Number(waitTimeSum.toFixed(1)),
-          flowEfficiency,
-          ageDays,
+          hasExplicitKey: Boolean(rawKey),
+          summary,
+          status,
+          isCompleted: completed,
           createdDate,
           resolvedDate,
+          updatedDate,
+          effectiveCompletionDate,
+          jiraSpanDays,
+          openAgeDays,
+          isFlaggedBlocked,
           monthKey: monthInfo?.key || 'Unknown',
-          monthLabel: monthInfo?.label || 'Unknown Period',
+          monthLabel: monthInfo?.label || 'Undated',
           quarterKey: quarterInfo?.key || 'Unknown',
-          quarterLabel: quarterInfo?.label || 'Unknown Quarter',
+          quarterLabel: quarterInfo?.label || 'Undated',
           dimValues,
         };
       });
 
-      return {
-        records,
-        joinStats: {
-          totalUnique: allKeys.length,
-          matchedCount,
-          aaOnlyCount,
-          jiraOnlyCount,
-          joinRate: allKeys.length > 0 ? Math.round((matchedCount / allKeys.length) * 100) : 0,
-        },
-      };
+      const detectedStatuses = Array.from(statusSet).map((st) => {
+        const autoMode = classifyWorkflowStageMode(st);
+        return { id: st, label: st, autoMode, mode: stageModeOverrides[st] || autoMode };
+      });
+
+      return { records, detectedStatuses, referenceDate };
     }
 
-    // ========================================================================
-    // 4. OPINIONATED BA & COACHING PLAYBOOK ENGINE
-    // ========================================================================
+    function generateStatusBAInsight(statusItem, statusRecords) {
+      const completed = statusRecords.filter((r) => r.isCompleted && typeof r.jiraSpanDays === 'number');
+      const open = statusRecords.filter((r) => !r.isCompleted && typeof r.openAgeDays === 'number');
+      const metricVals = statusItem.mode === 'done' ? completed.map((r) => r.jiraSpanDays) : open.map((r) => r.openAgeDays);
 
-    function generateStageBAInsight(stage, statsForStage, teamSafeMode) {
-      const p50 = statsForStage.p50 ?? 0;
-      const p85 = statsForStage.p85 ?? 0;
-      const p95 = statsForStage.p95 ?? 0;
-      const topTickets = statsForStage.topTickets || [];
-      const lower = stage.label.toLowerCase();
-
-      let headline = `${stage.label}: ${p85}d at 85th pct (median ${p50}d)`;
-      let diagnosis = '';
-      let failureModes = [];
-      let coachingQuestions = [];
-      let experiment = '';
-
-      if (stage.mode === 'done') {
-        diagnosis =
-          'Completion marker column. High counts at month-end or sprint-end often reflect batch status updates rather than continuous flow.';
-        failureModes = [
-          'End-of-sprint or month-end batch closing skewing throughput charts',
-          'Marking work Done before acceptance criteria or deployment verification',
-        ];
-        coachingQuestions = [
-          'When we look at completion dates across the month, what drives end-of-cycle clusters?',
-          'What does "Done" mean in our current working agreement vs. actual user availability?',
-        ];
-        experiment = 'Run a 2-week "Close as You Go" check-in during standup to separate real delivery cadence from admin catch-up.';
-      } else if (lower.includes('review') || lower.includes('pr')) {
-        diagnosis =
-          p85 > 3
-            ? 'Code review is acting as a serial queue rather than a fast collaborative check. Large PRs or context-switching delays are stretching wait times.'
-            : 'Code review turnaround looks relatively responsive, though outliers still pull the 95th percentile upward.';
-        failureModes = [
-          'Oversized pull requests waiting days for senior reviewers',
-          'Reviewers treating PRs as low-priority interruptions between feature tasks',
-          'Ping-pong review cycles due to unclear upfront design',
-        ];
-        coachingQuestions = [
-          'What typically causes a pull request to sit untouched for more than 24 hours?',
-          'How often are we splitting large changes into smaller, reviewable increments?',
-        ];
-        experiment = 'Adopt a 2-week "Review First, New Pull Next" norm before starting new work in the morning and after lunch.';
-      } else if (lower.includes('qa') || lower.includes('test') || lower.includes('verify')) {
-        diagnosis =
-          p85 > 3
-            ? 'Testing/QA is accumulating batches of work late in the workflow, suggesting late hand-offs, environment contention, or manual regression bottlenecks.'
-            : 'Verification stage is flowing reasonably well, with isolated edge cases driving tail latency.';
-        failureModes = [
-          'Late arrival of multiple stories at the end of a sprint ("QA crunch")',
-          'Shared test environments or flaky test data blocking verification',
-          'Ambiguous acceptance criteria discovered only during testing',
-        ];
-        coachingQuestions = [
-          'Where do items tend to bunch up right before verification starts?',
-          'What information or test data is hardest to get when an item enters this stage?',
-        ];
-        experiment = 'Try a 2-week "Three Amigos / Early Testability" check before coding starts on high-risk items.';
-      } else if (lower.includes('backlog') || lower.includes('selected') || lower.includes('todo') || lower.includes('queue') || stage.mode === 'wait') {
-        diagnosis =
-          p85 > 6
-            ? 'Items are sitting in a queue/waiting state for extended periods—often a sign of over-committed queues or unprioritized WIP.'
-            : 'Queue dwell time is moderate, indicating items are pulled at a reasonably steady pace.';
-        failureModes = [
-          'Pulling too many items into "Selected / Ready" without capacity to finish them',
-          'Waiting on external dependencies, approvals, or unclear requirements',
-        ];
-        coachingQuestions = [
-          'Are items in this column genuinely ready to start, or are they waiting on an external answer?',
-          'How many items sit here per person on the team?',
-        ];
-        experiment = 'Cap the ready/queued column for 2 weeks and require a clear owner/next step before moving items in.';
-      } else {
-        diagnosis =
-          p85 > 4
-            ? 'Active execution time is running long or fragmented across multitasking, unplanned interruptions, or hidden blockers.'
-            : 'Active execution duration is fairly tight; watch out for hidden blockers or split tickets masking true effort.';
-        failureModes = [
-          'High individual WIP / context switching across concurrent items',
-          'Unlogged blockers or scope creep discovered mid-implementation',
-        ];
-        coachingQuestions = [
-          'What pulls people away mid-task once an item is actively in progress?',
-          'Which recent tickets took much longer than expected, and what surprised us?',
-        ];
-        experiment = 'Set an explicit team WIP limit of 1–2 active items per person for 2 weeks and swarm on aging items first.';
-      }
+      const p50 = calculatePercentile(metricVals, 50);
+      const p85 = calculatePercentile(metricVals, 85);
+      const p95 = calculatePercentile(metricVals, 95);
+      const topTickets = [...statusRecords].sort((a, b) => (b.jiraSpanDays ?? b.openAgeDays ?? 0) - (a.jiraSpanDays ?? a.openAgeDays ?? 0)).slice(0, 5);
 
       return {
-        headline,
-        diagnosis,
-        failureModes,
-        coachingQuestions,
-        experiment,
-        topTickets,
+        title: `Jira Status: ${statusItem.label}`,
+        badge: statusItem.mode === 'done' ? 'Completed / Done Status' : statusItem.mode === 'wait' ? 'Queue / Wait Status' : 'Active Status',
+        count: statusRecords.length,
         p50,
         p85,
         p95,
-        teamSafeMode,
-      };
-    }
-
-    function generateFieldBAInsight(dimensionLabel, categoryValue, recordsInCategory, overall85CT) {
-      const completed = recordsInCategory.filter((r) => r.isCompleted && typeof r.cycleTime === 'number');
-      const active = recordsInCategory.filter((r) => !r.isCompleted);
-      const cts = completed.map((r) => r.cycleTime);
-      const p50 = calculatePercentile(cts, 50);
-      const p85 = calculatePercentile(cts, 85);
-      const p95 = calculatePercentile(cts, 95);
-      const avgBlocked =
-        recordsInCategory.length > 0
-          ? Number((recordsInCategory.reduce((acc, r) => acc + (r.blockedDays || 0), 0) / recordsInCategory.length).toFixed(1))
-          : 0;
-
-      const agingCount = overall85CT ? active.filter((r) => (r.ageDays || 0) > overall85CT).length : 0;
-      const topTickets = [...recordsInCategory]
-        .sort((a, b) => (b.cycleTime ?? b.ageDays ?? 0) - (a.cycleTime ?? a.ageDays ?? 0))
-        .slice(0, 5);
-
-      let diagnosis = '';
-      let failureModes = [];
-      let coachingQuestions = [];
-      let experiment = '';
-
-      if (p85 !== null && overall85CT !== null && p85 > overall85CT * 1.15) {
-        diagnosis = `"${categoryValue}" (${dimensionLabel}) is significantly slower than the team's overall 85th percentile (${p85}d vs ${overall85CT}d). It is disproportionately dragging down predictability.`;
-        failureModes = [
-          'Large batch sizes or high technical coupling concentrated in this category',
-          'Approval bottlenecks, specialized skill dependencies, or rework loops',
-        ];
-        coachingQuestions = [
-          `What makes "${categoryValue}" items take longer than our typical delivery flow?`,
-          'Are we slicing work small enough early on, or discovering complexity late?',
-        ];
-        experiment = `For the next 2 sprints, require slicing "${categoryValue}" items into smaller vertical increments before starting.`;
-      } else if (avgBlocked >= 2.0) {
-        diagnosis = `"${categoryValue}" carries elevated blocked time (${avgBlocked}d average). Work in this slice frequently stalls waiting on external inputs or dependencies.`;
-        failureModes = [
-          'Unresolved upstream dependencies before work enters active flow',
-          'Silent blockers not escalated until standup or review',
-        ];
-        coachingQuestions = [
-          `Where do "${categoryValue}" items most often get stuck waiting on someone else?`,
-          'How can we surface blockers earlier rather than letting hours/days tick by?',
-        ];
-        experiment = 'Add a 24-hour blocker escalation rule for any item stalled on an external dependency.';
-      } else {
-        diagnosis = `"${categoryValue}" (${dimensionLabel}) is performing within or faster than the team's baseline cycle time envelope.`;
-        failureModes = [
-          'Watch for tiny/trivial items masking occasional severe outliers',
-          'Ensure speed is not coming at the cost of skipped quality checks',
-        ];
-        coachingQuestions = [
-          `What practices help "${categoryValue}" move smoothly through our workflow?`,
-          'Can we apply any of those habits to slower categories?',
-        ];
-        experiment = 'Capture one practice that works well here in a 10-minute retro share-out and test it on one slower item.';
-      }
-
-      return {
-        title: `${dimensionLabel}: ${categoryValue}`,
-        count: recordsInCategory.length,
-        completedCount: completed.length,
-        activeCount: active.length,
-        agingCount,
-        p50,
-        p85,
-        p95,
-        avgBlocked,
-        diagnosis,
-        failureModes,
-        coachingQuestions,
-        experiment,
+        diagnosis: `"${statusItem.label}" has ${statusRecords.length} issue(s) with an 85th percentile of ${p85 ?? '—'}d (median ${p50 ?? '—'}d). Add ActionableAgile stage timestamps later to separate queue wait from active work.`,
+        failureModes: ['Work bunching late in sprint/month', 'Stale items left open after priority shifts', 'Batch updates inflating completion dates'],
+        coachingQuestions: [`What slows down items in "${statusItem.label}"?`, 'Which open items here have been waiting longest and why?'],
+        experiment: `Review the oldest item in "${statusItem.label}" during daily standup for 2 weeks before pulling new work.`,
         topTickets,
       };
     }
 
-    // ========================================================================
-    // 5. BAD JIRA HYGIENE DIAGNOSTIC ENGINE
-    // ========================================================================
+    function generateFieldBAInsight(dimLabel, categoryValue, recordsInSlice, overall85Days) {
+      const completed = recordsInSlice.filter((r) => r.isCompleted && typeof r.jiraSpanDays === 'number');
+      const open = recordsInSlice.filter((r) => !r.isCompleted && typeof r.openAgeDays === 'number');
+      const combined = [...completed.map((r) => r.jiraSpanDays), ...open.map((r) => r.openAgeDays)];
+      const p50 = calculatePercentile(combined, 50);
+      const p85 = calculatePercentile(combined, 85);
+      const p95 = calculatePercentile(combined, 95);
+      const topTickets = [...recordsInSlice].sort((a, b) => (b.jiraSpanDays ?? b.openAgeDays ?? 0) - (a.jiraSpanDays ?? a.openAgeDays ?? 0)).slice(0, 5);
 
-    function analyzeJiraHygiene(allRecords, workflowStages) {
-      const zeroOrInstantItems = [];
-      const batchEndPeriodItems = [];
-      const staleZombieItems = [];
-      const unjoinedItems = [];
+      return {
+        title: `${dimLabel}: ${categoryValue}`,
+        badge: `${dimLabel} Slice`,
+        count: recordsInSlice.length,
+        p50,
+        p85,
+        p95,
+        diagnosis:
+          p85 !== null && overall85Days !== null && p85 > overall85Days * 1.15
+            ? `"${categoryValue}" (${dimLabel}) is slower than the 85th percentile baseline (${p85}d vs ${overall85Days}d).`
+            : `"${categoryValue}" (${dimLabel}) has ${recordsInSlice.length} issue(s) (${completed.length} completed, ${open.length} open) at ${p85 ?? '—'}d (85th pct).`,
+        failureModes: ['Oversized items or external dependencies', 'Late status or resolution updates'],
+        coachingQuestions: [`What makes "${categoryValue}" items slower or faster than average?`, 'Where can we slice work smaller before starting?'],
+        experiment: `Split one "${categoryValue}" item into smaller vertical slices over the next 2 weeks.`,
+        topTickets,
+      };
+    }
 
-      allRecords.forEach((rec) => {
-        if (!rec.inAA || !rec.inJira) {
-          unjoinedItems.push({
-            ...rec,
-            hygieneReason: !rec.inJira
-              ? 'Present in ActionableAgile CSV only (missing Jira metadata)'
-              : 'Present in Jira CSV only (missing ActionableAgile flow row)',
-          });
+    function analyzeJiraHygiene(records, mapping) {
+      if (!Array.isArray(records) || records.length === 0) return { checks: [], totalFlaggedRecords: 0 };
+
+      const sameDayOrZeroSpan = [];
+      const endOfMonthBatchClosed = [];
+      const staleOpenItems = [];
+      const missingMetadataItems = [];
+
+      records.forEach((rec) => {
+        if (rec.isCompleted && typeof rec.jiraSpanDays === 'number' && rec.jiraSpanDays <= 0.5) {
+          sameDayOrZeroSpan.push({ ...rec, reason: `${rec.jiraSpanDays}d Created to Resolved span` });
         }
-
-        const stageValues = workflowStages.filter((s) => s.mode !== 'done').map((s) => rec.stageTimes[s.id] || 0);
-        const nonZeroStages = stageValues.filter((v) => v > 0).length;
-        if (rec.isCompleted && ((typeof rec.cycleTime === 'number' && rec.cycleTime <= 0.5) || (nonZeroStages <= 1 && (rec.cycleTime || 0) < 1.0))) {
-          zeroOrInstantItems.push({
-            ...rec,
-            hygieneReason:
-              (rec.cycleTime ?? 0) <= 0.5
-                ? `Cycle time ${rec.cycleTime ?? 0}d (near-instant / same-day close)`
-                : `Only ${nonZeroStages} stage recorded before completion (possible skipped workflow step)`,
-          });
-        }
-
-        if (rec.isCompleted && rec.resolvedDate) {
-          const y = rec.resolvedDate.getUTCFullYear();
-          const m = rec.resolvedDate.getUTCMonth();
-          const day = rec.resolvedDate.getUTCDate();
-          const lastDayOfMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-          if (day >= lastDayOfMonth - 1) {
-            batchEndPeriodItems.push({
-              ...rec,
-              hygieneReason: `Completed on month-end boundary (${rec.resolvedDate.toISOString().slice(0, 10)})`,
-            });
+        if (rec.isCompleted && rec.effectiveCompletionDate) {
+          const d = rec.effectiveCompletionDate;
+          const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+          if (d.getUTCDate() >= lastDay - 1) {
+            endOfMonthBatchClosed.push({ ...rec, reason: `Completed on month-end boundary (${formatShortDate(d)})` });
           }
         }
-
-        if (!rec.isCompleted && (rec.ageDays || 0) >= 14) {
-          staleZombieItems.push({
-            ...rec,
-            hygieneReason: `Open/in-flight for ${rec.ageDays}d without completion`,
-          });
+        if (!rec.isCompleted && typeof rec.openAgeDays === 'number' && rec.openAgeDays >= 21) {
+          staleOpenItems.push({ ...rec, reason: `Open for ${rec.openAgeDays}d (Status: ${rec.status})` });
+        }
+        const missingParts = [];
+        if (!rec.hasExplicitKey) missingParts.push('missing Issue Key');
+        if (mapping.status && (!rec.status || rec.status === 'Unmapped Status')) missingParts.push('blank Status');
+        if (mapping.created && !rec.createdDate) missingParts.push('missing/invalid Created date');
+        if (rec.isCompleted && mapping.resolved && !rec.resolvedDate) missingParts.push('completed without Resolved date');
+        if (missingParts.length > 0) {
+          missingMetadataItems.push({ ...rec, reason: missingParts.join('; ') });
         }
       });
 
-      const totalCompleted = allRecords.filter((r) => r.isCompleted).length || 1;
-      const batchSharePct = Math.round((batchEndPeriodItems.length / totalCompleted) * 100);
+      const completedTotal = records.filter((r) => r.isCompleted).length || 1;
+      const batchPct = Math.round((endOfMonthBatchClosed.length / completedTotal) * 100);
 
       const checks = [
         {
-          id: 'zero-instant',
-          title: 'Near-Zero / Skipped-Stage Closures',
-          count: zeroOrInstantItems.length,
-          severity: zeroOrInstantItems.length >= 4 ? 'high' : zeroOrInstantItems.length > 0 ? 'medium' : 'low',
-          distortionNote:
-            'Pulls 50th percentile (median) Cycle Time artificially downward and can inflate throughput if bulk/trivial closures are logged as standard stories.',
-          items: zeroOrInstantItems,
+          id: 'same-day-close',
+          title: 'Same-Day / Near-Zero Created to Resolved Spans (<= 0.5d)',
+          count: sameDayOrZeroSpan.length,
+          severity: sameDayOrZeroSpan.length >= 4 ? 'high' : sameDayOrZeroSpan.length > 0 ? 'medium' : 'low',
+          distortionNote: 'Pulls lower percentiles downward and can mix quick fixes with multi-day work.',
+          items: sameDayOrZeroSpan,
         },
         {
-          id: 'batch-closing',
-          title: 'Month / Period-End Batch Closing',
-          count: batchEndPeriodItems.length,
-          badge: `${batchSharePct}% of closed work`,
-          severity: batchSharePct >= 25 ? 'high' : batchEndPeriodItems.length > 0 ? 'medium' : 'low',
-          distortionNote:
-            'Creates artificial spikes in monthly/sprint completion charts and can misassign completion dates when tickets are updated retrospectively at period close.',
-          items: batchEndPeriodItems,
+          id: 'month-end-batch',
+          title: 'Month-End Batch Closures (Last 2 Days of Month)',
+          count: endOfMonthBatchClosed.length,
+          badge: `${batchPct}% of completed`,
+          severity: batchPct >= 25 ? 'high' : endOfMonthBatchClosed.length > 0 ? 'medium' : 'low',
+          distortionNote: 'Creates month-end completion spikes if tickets are updated in bulk.',
+          items: endOfMonthBatchClosed,
         },
         {
-          id: 'stale-zombie',
-          title: 'Stale / "Zombie" In-Flight Items (≥14d)',
-          count: staleZombieItems.length,
-          severity: staleZombieItems.length >= 4 ? 'high' : staleZombieItems.length > 0 ? 'medium' : 'low',
-          distortionNote:
-            'Inflates active WIP counts and skews Aging WIP visuals; often includes abandoned, deprioritized, or forgotten items still sitting in active/review columns.',
-          items: staleZombieItems,
+          id: 'stale-open',
+          title: 'Stale Open / Unresolved Items (>= 21d)',
+          count: staleOpenItems.length,
+          severity: staleOpenItems.length >= 4 ? 'high' : staleOpenItems.length > 0 ? 'medium' : 'low',
+          distortionNote: 'Inflates open counts and stretches age distributions.',
+          items: staleOpenItems,
         },
         {
-          id: 'unjoined-records',
-          title: 'Unjoined CSV Records (Single-File Only)',
-          count: unjoinedItems.length,
-          severity: unjoinedItems.length > 0 ? 'medium' : 'low',
-          distortionNote:
-            'Unmatched keys drop out of sliced dimension breakdowns (like Assignee, Epic, or Component) or lack flow stage durations, causing partial denominators.',
-          items: unjoinedItems,
+          id: 'missing-metadata',
+          title: 'Missing Dates, Keys, or Statuses',
+          count: missingMetadataItems.length,
+          severity: missingMetadataItems.length > 0 ? 'medium' : 'low',
+          distortionNote: 'Drops affected rows from date-sliced charts or duration calculations.',
+          items: missingMetadataItems,
         },
       ];
 
-      return {
-        checks,
-        totalFlaggedRecords: new Set([
-          ...zeroOrInstantItems.map((i) => i.key),
-          ...batchEndPeriodItems.map((i) => i.key),
-          ...staleZombieItems.map((i) => i.key),
-          ...unjoinedItems.map((i) => i.key),
-        ]).size,
-      };
+      const uniqueFlagged = new Set([
+        ...sameDayOrZeroSpan.map((i) => i.key),
+        ...endOfMonthBatchClosed.map((i) => i.key),
+        ...staleOpenItems.map((i) => i.key),
+        ...missingMetadataItems.map((i) => i.key),
+      ]);
+
+      return { checks, totalFlaggedRecords: uniqueFlagged.size };
     }
 
-    // ========================================================================
-    // 6. MAIN DASHBOARD APPLICATION
-    // ========================================================================
-
     function AgileDiagnosticDashboard() {
-      const [aaRawText, setAaRawText] = useState(SAMPLE_ACTIONABLE_AGILE_CSV);
-      const [jiraRawText, setJiraRawText] = useState(SAMPLE_JIRA_CSV);
-      const [aaFileName, setAaFileName] = useState('sample_actionable_agile.csv');
-      const [jiraFileName, setJiraFileName] = useState('sample_jira_issues.csv');
-      const [uploadNotice, setUploadNotice] = useState('Loaded built-in single-team sample data (Apollo Platform Team). Upload your own CSVs anytime.');
+      const [jiraRawText, setJiraRawText] = useState('');
+      const [jiraFileName, setJiraFileName] = useState('');
+      const [fileError, setFileError] = useState('');
+      const [isDraggingJira, setIsDraggingJira] = useState(false);
 
-      const aaFileInputRef = useRef(null);
       const jiraFileInputRef = useRef(null);
+      const [mappingOverride, setMappingOverride] = useState({});
+      const [stageModeOverrides, setStageModeOverrides] = useState({});
 
       const [activeTab, setActiveTab] = useState('overview');
       const [teamSafeMode, setTeamSafeMode] = useState(false);
-      const [showWorkflowSetup, setShowWorkflowSetup] = useState(false);
-      const [showDataPanel, setShowDataPanel] = useState(false);
+      const [showMappingDrawer, setShowMappingDrawer] = useState(true);
 
       const [timeGranularity, setTimeGranularity] = useState('all');
       const [selectedPeriod, setSelectedPeriod] = useState('ALL');
-      const [metricFocus, setMetricFocus] = useState('cycleTime');
       const [dimensionFilters, setDimensionFilters] = useState({});
-
-      const [customStages, setCustomStages] = useState(null);
+      const [ticketSearch, setTicketSearch] = useState('');
       const [selectedInsight, setSelectedInsight] = useState(null);
 
-      const parsedAA = useMemo(() => {
-        if (!aaRawText || !aaRawText.trim()) return { rows: [], headers: [], error: null };
-        try {
-          const res = window.Papa.parse(aaRawText, { header: true, skipEmptyLines: true });
-          if (res.errors?.length > 0 && (!res.data || res.data.length === 0)) {
-            return { rows: [], headers: [], error: res.errors[0].message };
-          }
-          return {
-            rows: Array.isArray(res.data) ? res.data : [],
-            headers: Array.isArray(res.meta?.fields) ? res.meta.fields : Object.keys(res.data?.[0] || {}),
-            error: null,
-          };
-        } catch (err) {
-          return { rows: [], headers: [], error: err.message || 'Failed to parse ActionableAgile CSV' };
-        }
-      }, [aaRawText]);
-
       const parsedJira = useMemo(() => {
-        if (!jiraRawText || !jiraRawText.trim()) return { rows: [], headers: [], error: null };
+        if (!jiraRawText || !jiraRawText.trim()) return { rows: [], headers: [], parseErrors: [] };
         try {
-          const res = window.Papa.parse(jiraRawText, { header: true, skipEmptyLines: true });
-          if (res.errors?.length > 0 && (!res.data || res.data.length === 0)) {
-            return { rows: [], headers: [], error: res.errors[0].message };
-          }
+          const result = window.Papa.parse(stripBom(jiraRawText), { header: true, skipEmptyLines: true });
+          const headers = Array.isArray(result.meta?.fields)
+            ? result.meta.fields.map((h) => String(h).trim()).filter(Boolean)
+            : Object.keys(result.data?.[0] || {});
           return {
-            rows: Array.isArray(res.data) ? res.data : [],
-            headers: Array.isArray(res.meta?.fields) ? res.meta.fields : Object.keys(res.data?.[0] || {}),
-            error: null,
+            rows: Array.isArray(result.data) ? result.data : [],
+            headers,
+            parseErrors: Array.isArray(result.errors) ? result.errors : [],
           };
         } catch (err) {
-          return { rows: [], headers: [], error: err.message || 'Failed to parse Jira CSV' };
+          return { rows: [], headers: [], parseErrors: [{ message: err?.message || 'Unable to parse CSV file.' }] };
         }
       }, [jiraRawText]);
 
-      const detectedStages = useMemo(
-        () => detectWorkflowStages(parsedAA.headers, parsedAA.rows),
-        [parsedAA.headers, parsedAA.rows]
-      );
+      const hasUploadedData = jiraRawText.trim().length > 0 && parsedJira.headers.length > 0;
+      const autoMapping = useMemo(() => autoMapJiraHeaders(parsedJira.headers), [parsedJira.headers]);
 
-      const workflowStages = useMemo(() => {
-        if (!customStages || customStages.length === 0) return detectedStages;
-        const detectedIds = new Set(detectedStages.map((s) => s.id));
-        const customIds = new Set(customStages.map((s) => s.id));
-        const sameSet = detectedIds.size === customIds.size && [...detectedIds].every((id) => customIds.has(id));
-        return sameSet ? customStages : detectedStages;
-      }, [customStages, detectedStages]);
+      const activeMapping = useMemo(() => {
+        const merged = { ...autoMapping };
+        for (const [fieldId, colName] of Object.entries(mappingOverride)) {
+          if (colName === '__CLEAR__') merged[fieldId] = '';
+          else if (colName && parsedJira.headers.includes(colName)) merged[fieldId] = colName;
+        }
+        return merged;
+      }, [autoMapping, mappingOverride, parsedJira.headers]);
 
       useEffect(() => {
-        setCustomStages(null);
+        setMappingOverride({});
+        setStageModeOverrides({});
         setDimensionFilters({});
         setSelectedPeriod('ALL');
+        setTimeGranularity('all');
         setSelectedInsight(null);
-      }, [aaRawText, jiraRawText]);
+      }, [jiraRawText]);
 
-      const dimensions = useMemo(() => detectJiraDimensions(parsedJira.headers), [parsedJira.headers]);
+      const importDiagnostics = useMemo(
+        () => buildImportDiagnostics(parsedJira.rows, parsedJira.headers, activeMapping),
+        [parsedJira.rows, parsedJira.headers, activeMapping]
+      );
 
-      const { records: allRecords, joinStats } = useMemo(
-        () =>
-          joinAndEnrichRecords(
-            parsedAA.rows,
-            parsedAA.headers,
-            parsedJira.rows,
-            parsedJira.headers,
-            workflowStages,
-            dimensions
-          ),
-        [parsedAA, parsedJira, workflowStages, dimensions]
+      const { records: allRecords, detectedStatuses } = useMemo(
+        () => processJiraRecords(parsedJira.rows, activeMapping, stageModeOverrides),
+        [parsedJira.rows, activeMapping, stageModeOverrides]
+      );
+
+      const filterableDimensions = useMemo(
+        () => MAPPING_FIELDS.filter((f) => !['key', 'summary', 'created', 'resolved', 'updated'].includes(f.id) && Boolean(activeMapping[f.id])),
+        [activeMapping]
       );
 
       const availablePeriods = useMemo(() => {
         const map = new Map();
         allRecords.forEach((r) => {
-          if (timeGranularity === 'month' && r.monthKey !== 'Unknown') {
-            map.set(r.monthKey, { key: r.monthKey, label: r.monthLabel });
-          } else if (timeGranularity === 'quarter' && r.quarterKey !== 'Unknown') {
-            map.set(r.quarterKey, { key: r.quarterKey, label: r.quarterLabel });
-          }
+          if (timeGranularity === 'month' && r.monthKey !== 'Unknown') map.set(r.monthKey, { key: r.monthKey, label: r.monthLabel });
+          else if (timeGranularity === 'quarter' && r.quarterKey !== 'Unknown') map.set(r.quarterKey, { key: r.quarterKey, label: r.quarterLabel });
         });
         return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
       }, [allRecords, timeGranularity]);
 
       const dimensionOptions = useMemo(() => {
-        const result = {};
-        dimensions.forEach((dim) => {
+        const out = {};
+        filterableDimensions.forEach((dim) => {
           const set = new Set();
           allRecords.forEach((rec) => {
-            (rec.dimValues[dim.id] || []).forEach((v) => set.add(v));
+            if (dim.id === 'status') set.add(rec.status);
+            else (rec.dimValues[dim.id] || []).forEach((v) => set.add(v));
           });
-          result[dim.id] = Array.from(set).sort((a, b) => String(a).localeCompare(String(b)));
+          out[dim.id] = Array.from(set).sort((a, b) => String(a).localeCompare(String(b)));
         });
-        return result;
-      }, [allRecords, dimensions]);
+        return out;
+      }, [allRecords, filterableDimensions]);
 
       const filteredRecords = useMemo(() => {
         return allRecords.filter((rec) => {
-          if (timeGranularity === 'month' && selectedPeriod !== 'ALL' && rec.monthKey !== selectedPeriod) {
-            return false;
-          }
-          if (timeGranularity === 'quarter' && selectedPeriod !== 'ALL' && rec.quarterKey !== selectedPeriod) {
-            return false;
-          }
+          if (timeGranularity === 'month' && selectedPeriod !== 'ALL' && rec.monthKey !== selectedPeriod) return false;
+          if (timeGranularity === 'quarter' && selectedPeriod !== 'ALL' && rec.quarterKey !== selectedPeriod) return false;
           for (const [dimId, filterVal] of Object.entries(dimensionFilters)) {
             if (!filterVal || filterVal === 'ALL') continue;
-            const vals = rec.dimValues[dimId] || [];
-            if (!vals.includes(filterVal)) return false;
+            if (dimId === 'status' && rec.status !== filterVal) return false;
+            if (dimId !== 'status' && !(rec.dimValues[dimId] || []).includes(filterVal)) return false;
           }
           return true;
         });
@@ -1106,260 +726,209 @@ AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,P
 
       const flowMetrics = useMemo(() => {
         const completed = filteredRecords.filter((r) => r.isCompleted);
-        const activeWip = filteredRecords.filter((r) => !r.isCompleted);
+        const openItems = filteredRecords.filter((r) => !r.isCompleted);
+        const spanValues = completed.map((r) => r.jiraSpanDays).filter((v) => typeof v === 'number' && !Number.isNaN(v));
+        const openAges = openItems.map((r) => r.openAgeDays).filter((v) => typeof v === 'number' && !Number.isNaN(v));
 
-        const cycleTimes = completed.map((r) => r.cycleTime).filter((v) => typeof v === 'number');
-        const leadTimes = completed.map((r) => r.leadTime).filter((v) => typeof v === 'number');
+        const p50Span = calculatePercentile(spanValues, 50);
+        const p85Span = calculatePercentile(spanValues, 85);
+        const p95Span = calculatePercentile(spanValues, 95);
+        const p50Age = calculatePercentile(openAges, 50);
+        const p85Age = calculatePercentile(openAges, 85);
+        const benchmarkDays = p85Span ?? p85Age ?? 14;
+        const agingOpenItems = openItems.filter((r) => (r.openAgeDays ?? 0) > benchmarkDays);
 
-        const ct50 = calculatePercentile(cycleTimes, 50);
-        const ct85 = calculatePercentile(cycleTimes, 85);
-        const ct95 = calculatePercentile(cycleTimes, 95);
-
-        const lt50 = calculatePercentile(leadTimes, 50);
-        const lt85 = calculatePercentile(leadTimes, 85);
-        const lt95 = calculatePercentile(leadTimes, 95);
-
-        const throughputCount = completed.length;
-        const dates = completed
-          .map((r) => r.resolvedDate)
-          .filter(Boolean)
+        const compDates = completed
+          .map((r) => r.effectiveCompletionDate)
+          .filter((d) => d instanceof Date && !Number.isNaN(d.getTime()))
           .sort((a, b) => a.getTime() - b.getTime());
 
         let weeklyThroughput = null;
-        if (dates.length >= 2) {
-          const spanDays = Math.max(7, (dates[dates.length - 1].getTime() - dates[0].getTime()) / 86400000);
-          weeklyThroughput = Number(((throughputCount / spanDays) * 7).toFixed(1));
-        } else if (throughputCount > 0) {
-          weeklyThroughput = throughputCount;
+        if (compDates.length >= 2) {
+          const spanDays = Math.max(7, (compDates[compDates.length - 1].getTime() - compDates[0].getTime()) / 86400000);
+          weeklyThroughput = Number(((completed.length / spanDays) * 7).toFixed(1));
+        } else if (completed.length > 0) {
+          weeklyThroughput = completed.length;
         }
 
-        const benchmark85 = ct85 ?? 10;
-        const agingWipItems = activeWip.filter((r) => (r.ageDays || 0) > benchmark85);
-
-        const efficiencies = filteredRecords.map((r) => r.flowEfficiency).filter((v) => typeof v === 'number');
-        const flowEfficiencyPct =
-          efficiencies.length > 0 ? Number((efficiencies.reduce((a, b) => a + b, 0) / efficiencies.length).toFixed(1)) : null;
-
-        const blockedVals = filteredRecords.map((r) => r.blockedDays).filter((v) => typeof v === 'number' && v > 0);
-        const avgBlockedDays =
-          filteredRecords.length > 0
-            ? Number((filteredRecords.reduce((a, b) => a + (b.blockedDays || 0), 0) / filteredRecords.length).toFixed(1))
-            : 0;
-        const blocked85 = calculatePercentile(blockedVals, 85);
-
         return {
+          totalCount: filteredRecords.length,
           completedCount: completed.length,
-          wipCount: activeWip.length,
-          agingWipCount: agingWipItems.length,
-          benchmark85,
-          ct50,
-          ct85,
-          ct95,
-          lt50,
-          lt85,
-          lt95,
+          openCount: openItems.length,
+          spanSampleCount: spanValues.length,
+          p50Span,
+          p85Span,
+          p95Span,
+          p50Age,
+          benchmarkDays,
+          agingOpenCount: agingOpenItems.length,
           weeklyThroughput,
-          flowEfficiencyPct,
-          avgBlockedDays,
-          blocked85,
+          blockedCount: filteredRecords.filter((r) => r.isFlaggedBlocked).length,
         };
       }, [filteredRecords]);
 
       const trendChartData = useMemo(() => {
         const bucketMode = timeGranularity === 'quarter' ? 'quarter' : 'month';
-        const recordsMatchingJiraFilters = allRecords.filter((rec) => {
+        const recordsMatchingDims = allRecords.filter((rec) => {
           for (const [dimId, filterVal] of Object.entries(dimensionFilters)) {
             if (!filterVal || filterVal === 'ALL') continue;
-            if (!(rec.dimValues[dimId] || []).includes(filterVal)) return false;
+            if (dimId === 'status' && rec.status !== filterVal) return false;
+            if (dimId !== 'status' && !(rec.dimValues[dimId] || []).includes(filterVal)) return false;
           }
           return true;
         });
 
         const buckets = new Map();
-        recordsMatchingJiraFilters.forEach((rec) => {
+        recordsMatchingDims.forEach((rec) => {
           const key = bucketMode === 'quarter' ? rec.quarterKey : rec.monthKey;
           const label = bucketMode === 'quarter' ? rec.quarterLabel : rec.monthLabel;
           if (key === 'Unknown') return;
-          if (!buckets.has(key)) {
-            buckets.set(key, { key, label, completed: [], cycleTimes: [], leadTimes: [] });
-          }
+          if (!buckets.has(key)) buckets.set(key, { key, label, completed: [], spans: [], openAges: [] });
           const b = buckets.get(key);
           if (rec.isCompleted) {
             b.completed.push(rec);
-            if (typeof rec.cycleTime === 'number') b.cycleTimes.push(rec.cycleTime);
-            if (typeof rec.leadTime === 'number') b.leadTimes.push(rec.leadTime);
+            if (typeof rec.jiraSpanDays === 'number') b.spans.push(rec.jiraSpanDays);
+          } else if (typeof rec.openAgeDays === 'number') {
+            b.openAges.push(rec.openAgeDays);
           }
         });
 
         return Array.from(buckets.values())
           .sort((a, b) => a.key.localeCompare(b.key))
           .map((b) => {
-            const series = metricFocus === 'cycleTime' ? b.cycleTimes : b.leadTimes;
+            const series = b.spans.length > 0 ? b.spans : b.openAges;
             return {
               periodKey: b.key,
               periodLabel: b.label,
               p50: calculatePercentile(series, 50),
               p85: calculatePercentile(series, 85),
-              throughput: b.completed.length,
+              completedCount: b.completed.length,
             };
           });
-      }, [allRecords, dimensionFilters, timeGranularity, metricFocus]);
+      }, [allRecords, dimensionFilters, timeGranularity]);
 
-      const stageChartData = useMemo(() => {
-        return workflowStages
-          .filter((s) => s.mode !== 'done')
-          .map((stage) => {
-            const vals = filteredRecords
-              .map((r) => r.stageTimes[stage.id])
-              .filter((v) => typeof v === 'number' && !Number.isNaN(v));
-            const p50 = calculatePercentile(vals, 50) ?? 0;
-            const p85 = calculatePercentile(vals, 85) ?? 0;
-            const p95 = calculatePercentile(vals, 95) ?? 0;
-            const topTickets = [...filteredRecords]
-              .filter((r) => (r.stageTimes[stage.id] || 0) > 0)
-              .sort((a, b) => (b.stageTimes[stage.id] || 0) - (a.stageTimes[stage.id] || 0))
-              .slice(0, 5)
-              .map((r) => ({
-                ...r,
-                stageDays: r.stageTimes[stage.id] || 0,
-              }));
-
-            return {
-              stageId: stage.id,
-              stageLabel: stage.label,
-              mode: stage.mode,
-              p50,
-              p85,
-              p95,
-              topTickets,
-            };
-          });
-      }, [workflowStages, filteredRecords]);
+      const statusChartData = useMemo(() => {
+        return detectedStatuses.map((st) => {
+          const matching = filteredRecords.filter((r) => r.status === st.id);
+          const vals = matching
+            .map((r) => (r.isCompleted ? r.jiraSpanDays : r.openAgeDays))
+            .filter((v) => typeof v === 'number' && !Number.isNaN(v));
+          return {
+            statusId: st.id,
+            statusLabel: st.label,
+            mode: st.mode,
+            itemCount: matching.length,
+            p50: calculatePercentile(vals, 50) ?? 0,
+            p85: calculatePercentile(vals, 85) ?? 0,
+          };
+        });
+      }, [detectedStatuses, filteredRecords]);
 
       const primaryDimension = useMemo(() => {
-        return dimensions.find((d) => d.id === 'issuetype') || dimensions[0] || null;
-      }, [dimensions]);
+        const preferredOrder = ['issuetype', 'priority', 'components', 'assignee', 'sprint', 'parent', 'labels'];
+        for (const pref of preferredOrder) {
+          const found = filterableDimensions.find((d) => d.id === pref);
+          if (found) return found;
+        }
+        return filterableDimensions[0] || null;
+      }, [filterableDimensions]);
 
       const categoryBreakdownData = useMemo(() => {
         if (!primaryDimension) return [];
         const grouped = new Map();
         filteredRecords.forEach((rec) => {
-          const vals = rec.dimValues[primaryDimension.id] || ['Unspecified'];
+          const vals = primaryDimension.id === 'status' ? [rec.status] : rec.dimValues[primaryDimension.id] || ['Unspecified'];
           vals.forEach((val) => {
-            if (!grouped.has(val)) {
-              grouped.set(val, { category: val, records: [], completedCT: [], activeCount: 0 });
-            }
-            const entry = grouped.get(val);
-            entry.records.push(rec);
-            if (rec.isCompleted && typeof rec.cycleTime === 'number') entry.completedCT.push(rec.cycleTime);
-            if (!rec.isCompleted) entry.activeCount++;
+            if (!grouped.has(val)) grouped.set(val, { category: val, total: 0, open: 0, durations: [] });
+            const g = grouped.get(val);
+            g.total++;
+            if (!rec.isCompleted) g.open++;
+            const dur = rec.isCompleted ? rec.jiraSpanDays : rec.openAgeDays;
+            if (typeof dur === 'number') g.durations.push(dur);
           });
         });
 
         return Array.from(grouped.values()).map((g) => ({
           category: g.category,
-          dimensionLabel: primaryDimension.label,
-          totalCount: g.records.length,
-          activeCount: g.activeCount,
-          p50: calculatePercentile(g.completedCT, 50) ?? 0,
-          p85: calculatePercentile(g.completedCT, 85) ?? 0,
+          dimId: primaryDimension.id,
+          dimLabel: primaryDimension.label,
+          totalCount: g.total,
+          openCount: g.open,
+          p50: calculatePercentile(g.durations, 50) ?? 0,
+          p85: calculatePercentile(g.durations, 85) ?? 0,
         }));
       }, [filteredRecords, primaryDimension]);
 
-      const wipDistributionData = useMemo(() => {
-        return filteredRecords
-          .filter((r) => !r.isCompleted)
-          .map((r) => {
-            const age = r.ageDays ?? 0;
-            return {
-              ...r,
-              age,
-              isAging: age > flowMetrics.benchmark85,
-            };
-          })
-          .sort((a, b) => b.age - a.age);
-      }, [filteredRecords, flowMetrics.benchmark85]);
+      const hygieneReport = useMemo(() => analyzeJiraHygiene(allRecords, activeMapping), [allRecords, activeMapping]);
 
-      const hygieneReport = useMemo(
-        () => analyzeJiraHygiene(allRecords, workflowStages),
-        [allRecords, workflowStages]
-      );
-
-      const activeBAInsight = useMemo(() => {
+      const activeInsight = useMemo(() => {
         if (!selectedInsight) return null;
-        if (selectedInsight.kind === 'stage') {
-          const stageObj = workflowStages.find((s) => s.id === selectedInsight.stageId);
-          const statsObj = stageChartData.find((s) => s.stageId === selectedInsight.stageId);
-          if (!stageObj || !statsObj) return null;
-          return {
-            kind: 'stage',
-            title: `Workflow Stage: ${stageObj.label}`,
-            badge: stageObj.mode === 'wait' ? 'Wait / Queue Stage' : stageObj.mode === 'done' ? 'Done Stage' : 'Active Execution Stage',
-            ...generateStageBAInsight(stageObj, statsObj, teamSafeMode),
-          };
+        if (selectedInsight.kind === 'status') {
+          const stObj = detectedStatuses.find((s) => s.id === selectedInsight.statusId);
+          if (!stObj) return null;
+          return generateStatusBAInsight(stObj, filteredRecords.filter((r) => r.status === stObj.id));
         }
         if (selectedInsight.kind === 'field') {
-          const matching = filteredRecords.filter((r) =>
-            (r.dimValues[selectedInsight.dimId] || []).includes(selectedInsight.categoryValue)
-          );
-          return {
-            kind: 'field',
-            badge: `${selectedInsight.dimLabel} Slice`,
-            ...generateFieldBAInsight(
-              selectedInsight.dimLabel,
-              selectedInsight.categoryValue,
-              matching,
-              flowMetrics.ct85
-            ),
-          };
+          const matching = filteredRecords.filter((r) => {
+            if (selectedInsight.dimId === 'status') return r.status === selectedInsight.categoryValue;
+            return (r.dimValues[selectedInsight.dimId] || []).includes(selectedInsight.categoryValue);
+          });
+          return generateFieldBAInsight(selectedInsight.dimLabel, selectedInsight.categoryValue, matching, flowMetrics.benchmarkDays);
         }
         return null;
-      }, [selectedInsight, workflowStages, stageChartData, flowMetrics.ct85, teamSafeMode, filteredRecords]);
+      }, [selectedInsight, detectedStatuses, filteredRecords, flowMetrics.benchmarkDays]);
 
-      const handleFileUpload = (file, target) => {
+      const displayedTickets = useMemo(() => {
+        const q = ticketSearch.trim().toLowerCase();
+        if (!q) return filteredRecords;
+        return filteredRecords.filter(
+          (r) => r.key.toLowerCase().includes(q) || r.summary.toLowerCase().includes(q) || r.status.toLowerCase().includes(q)
+        );
+      }, [filteredRecords, ticketSearch]);
+
+      const handleJiraFile = (file) => {
+        setFileError('');
         if (!file) return;
+        const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv' || file.type === 'application/vnd.ms-excel' || !file.type;
+        if (!isCsv) {
+          setFileError(`"${file.name}" does not look like a CSV file. Please upload a .csv export from Jira.`);
+          return;
+        }
         const reader = new FileReader();
         reader.onload = (e) => {
-          const text = String(e.target?.result || '');
-          if (target === 'aa') {
-            setAaRawText(text);
-            setAaFileName(file.name);
-            setUploadNotice(`Loaded ActionableAgile file "${file.name}".`);
-          } else {
-            setJiraRawText(text);
-            setJiraFileName(file.name);
-            setUploadNotice(`Loaded Jira file "${file.name}".`);
+          const content = String(e.target?.result || '');
+          if (!content.trim()) {
+            setFileError(`"${file.name}" is empty.`);
+            return;
           }
+          setJiraFileName(file.name);
+          setJiraRawText(content);
         };
+        reader.onerror = () => setFileError(`Could not read "${file.name}". Please try again.`);
         reader.readAsText(file);
       };
 
-      const handleLoadSampleData = () => {
-        setAaRawText(SAMPLE_ACTIONABLE_AGILE_CSV);
-        setJiraRawText(SAMPLE_JIRA_CSV);
-        setAaFileName('sample_actionable_agile.csv');
-        setJiraFileName('sample_jira_issues.csv');
-        setUploadNotice('Restored single-team sample CSVs (Apollo Platform Team, Jan–Jun 2026).');
-      };
-
-      const handleClearFilters = () => {
-        setTimeGranularity('all');
-        setSelectedPeriod('ALL');
+      const handleClearDataset = () => {
+        setJiraRawText('');
+        setJiraFileName('');
+        setFileError('');
+        setMappingOverride({});
+        setStageModeOverrides({});
         setDimensionFilters({});
-      };
-
-      const toggleStageMode = (stageId, newMode) => {
-        const updated = workflowStages.map((s) => (s.id === stageId ? { ...s, mode: newMode } : s));
-        setCustomStages(updated);
+        setSelectedPeriod('ALL');
+        setTimeGranularity('all');
+        setSelectedInsight(null);
+        setTicketSearch('');
       };
 
       const activeFilterCount =
         (timeGranularity !== 'all' && selectedPeriod !== 'ALL' ? 1 : 0) +
         Object.values(dimensionFilters).filter((v) => v && v !== 'ALL').length;
 
+      const chartsReady = Boolean(ResponsiveContainer && ComposedChart && BarChart && Bar && Line && XAxis && YAxis);
+
       return (
         <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-          {/* TOP HEADER BAR */}
           <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -1371,613 +940,534 @@ AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,P
                     <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
                       Agile Transformation &amp; Flow Diagnostic
                     </h1>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      Standalone HTML
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                      Jira CSV Mode
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 hidden sm:block">
-                    Percentile Flow Metrics • ActionableAgile + Jira Join • Clickable BA &amp; Coaching Playbooks
+                    Jira-Only Flow &amp; Hygiene Diagnostic • ActionableAgile Stage CSV Coming Soon
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setTeamSafeMode((prev) => !prev)}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                    teamSafeMode
-                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
-                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                  }`}
-                >
-                  <Icon name={teamSafeMode ? 'eye' : 'eyeOff'} className="w-3.5 h-3.5" />
-                  <span>{teamSafeMode ? 'Team-Safe View: ON' : 'Team-Safe View: OFF (BA Working)'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowDataPanel((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                    showDataPanel
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <Icon name="upload" className="w-3.5 h-3.5" />
-                  <span>CSVs &amp; Join ({joinStats.matchedCount}/{joinStats.totalUnique})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowWorkflowSetup((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                    showWorkflowSetup
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <Icon name="sliders" className="w-3.5 h-3.5" />
-                  <span>Workflow Setup</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Navigation Tabs */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-100 flex items-center justify-between gap-2 overflow-x-auto">
-              <nav className="flex items-center gap-1 -mb-px" aria-label="Dashboard Sections">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('overview')}
-                  className={`px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
-                    activeTab === 'overview'
-                      ? 'border-indigo-600 text-indigo-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                  }`}
-                >
-                  Flow &amp; Bottleneck Overview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('hygiene')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
-                    activeTab === 'hygiene'
-                      ? 'border-amber-600 text-amber-800'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                  }`}
-                >
-                  <Icon name="alertTriangle" className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Bad Jira Hygiene</span>
-                  <span className="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                    {hygieneReport.totalFlaggedRecords}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('tickets')}
-                  className={`px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
-                    activeTab === 'tickets'
-                      ? 'border-indigo-600 text-indigo-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                  }`}
-                >
-                  Joined Ticket Ledger ({filteredRecords.length})
-                </button>
-              </nav>
-
-              <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 py-1.5">
-                <Icon name="database" className="w-3.5 h-3.5 text-slate-400" />
-                <span>
-                  Join Coverage: <strong className="text-slate-700">{joinStats.joinRate}%</strong> ({joinStats.matchedCount} matched, {joinStats.aaOnlyCount} AA-only, {joinStats.jiraOnlyCount} Jira-only)
-                </span>
-              </div>
-            </div>
-          </header>
-
-          {/* COLLAPSIBLE CSV UPLOAD PANEL */}
-          {showDataPanel && (
-            <section className="bg-slate-900 text-slate-100 border-b border-slate-800">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <Icon name="fileSpreadsheet" className="w-4 h-4 text-indigo-400" />
-                      <span>CSV Data Ingestion &amp; Key Join Diagnostics</span>
-                    </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">{uploadNotice}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleLoadSampleData}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
-                    >
-                      Load Sample Single-Team CSVs
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowDataPanel(false)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                      aria-label="Close CSV panel"
-                    >
-                      <Icon name="x" className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const f = e.dataTransfer.files?.[0];
-                      if (f) handleFileUpload(f, 'aa');
-                    }}
-                    onClick={() => aaFileInputRef.current?.click()}
-                    className="border border-dashed border-slate-600 hover:border-indigo-400 bg-slate-800/60 rounded-xl p-4 cursor-pointer transition"
-                  >
-                    <input
-                      ref={aaFileInputRef}
-                      type="file"
-                      accept=".csv,text/csv"
-                      className="hidden"
-                      onChange={(e) => handleFileUpload(e.target.files?.[0], 'aa')}
-                    />
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                          1. ActionableAgile CSV
-                        </div>
-                        <div className="text-sm font-medium text-white mt-1">{aaFileName}</div>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {parsedAA.rows.length} rows • {parsedAA.headers.length} columns • Key: <code>{detectKeyColumn(parsedAA.headers)}</code>
-                        </p>
-                      </div>
-                      <Icon name="upload" className="w-5 h-5 text-slate-400 shrink-0" />
-                    </div>
-                    {parsedAA.error && <p className="text-xs text-rose-400 mt-2">Parse error: {parsedAA.error}</p>}
-                  </div>
-
-                  <div
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const f = e.dataTransfer.files?.[0];
-                      if (f) handleFileUpload(f, 'jira');
-                    }}
-                    onClick={() => jiraFileInputRef.current?.click()}
-                    className="border border-dashed border-slate-600 hover:border-emerald-400 bg-slate-800/60 rounded-xl p-4 cursor-pointer transition"
-                  >
-                    <input
-                      ref={jiraFileInputRef}
-                      type="file"
-                      accept=".csv,text/csv"
-                      className="hidden"
-                      onChange={(e) => handleFileUpload(e.target.files?.[0], 'jira')}
-                    />
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                          2. Jira Issues CSV
-                        </div>
-                        <div className="text-sm font-medium text-white mt-1">{jiraFileName}</div>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {parsedJira.rows.length} rows • {parsedJira.headers.length} columns • {dimensions.length} dimensions detected
-                        </p>
-                      </div>
-                      <Icon name="upload" className="w-5 h-5 text-slate-400 shrink-0" />
-                    </div>
-                    {parsedJira.error && <p className="text-xs text-rose-400 mt-2">Parse error: {parsedJira.error}</p>}
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* COLLAPSIBLE WORKFLOW SETUP BAR */}
-          {showWorkflowSetup && (
-            <section className="bg-indigo-50/70 border-b border-indigo-200">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div>
-                    <h2 className="text-xs sm:text-sm font-bold text-indigo-950 uppercase tracking-wide">
-                      Workflow Stage Classification (Active vs. Wait/Queue vs. Done)
-                    </h2>
-                    <p className="text-xs text-indigo-800/80">
-                      Auto-detected from CSV headers. Toggle any stage mode to refine Flow Efficiency and Bottleneck analysis.
-                    </p>
-                  </div>
-                  {customStages && (
-                    <button
-                      type="button"
-                      onClick={() => setCustomStages(null)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-white text-indigo-700 border border-indigo-300 hover:bg-indigo-100 cursor-pointer"
-                    >
-                      <Icon name="rotateCcw" className="w-3 h-3" />
-                      <span>Reset Auto-Detected</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2.5">
-                  {workflowStages.map((stage) => (
-                    <div
-                      key={stage.id}
-                      className="bg-white border border-indigo-200 rounded-lg px-3 py-2 flex items-center gap-2.5 shadow-2xs"
-                    >
-                      <span className="text-xs font-semibold text-slate-800">{stage.label}</span>
-                      <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-[11px] font-medium">
-                        {['wait', 'active', 'done'].map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => toggleStageMode(stage.id, m)}
-                            className={`px-2 py-0.5 rounded capitalize transition cursor-pointer ${
-                              stage.mode === m
-                                ? m === 'active'
-                                  ? 'bg-indigo-600 text-white'
-                                  : m === 'wait'
-                                  ? 'bg-amber-500 text-white'
-                                  : 'bg-emerald-600 text-white'
-                                : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            {m === 'wait' ? 'Wait/Queue' : m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* TIME SLICING & DIMENSION FILTER BAR */}
-          <section className="bg-white border-b border-slate-200">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200">
-                  {[
-                    { id: 'all', label: 'All Time' },
-                    { id: 'quarter', label: 'By Quarter' },
-                    { id: 'month', label: 'By Month' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        setTimeGranularity(t.id);
-                        setSelectedPeriod('ALL');
-                      }}
-                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                        timeGranularity === t.id
-                          ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-
-                {timeGranularity !== 'all' && (
-                  <select
-                    value={selectedPeriod}
-                    onChange={(e) => setSelectedPeriod(e.target.value)}
-                    aria-label="Select time period"
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="ALL">
-                      All {timeGranularity === 'quarter' ? 'Quarters' : 'Months'} ({availablePeriods.length})
-                    </option>
-                    {availablePeriods.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {dimensions.map((dim) => {
-                  const opts = dimensionOptions[dim.id] || [];
-                  if (opts.length === 0) return null;
-                  const currentVal = dimensionFilters[dim.id] || 'ALL';
-                  return (
-                    <select
-                      key={dim.id}
-                      value={currentVal}
-                      onChange={(e) =>
-                        setDimensionFilters((prev) => ({
-                          ...prev,
-                          [dim.id]: e.target.value,
-                        }))
-                      }
-                      aria-label={`Filter by ${dim.label}`}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                        currentVal !== 'ALL'
-                          ? 'bg-indigo-50 border-indigo-300 text-indigo-900 font-semibold'
-                          : 'bg-white border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <option value="ALL">{dim.label}: All</option>
-                      {opts.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500">
-                  Showing <strong className="text-slate-800">{filteredRecords.length}</strong> of {allRecords.length} items
-                </span>
-                {activeFilterCount > 0 && (
+                {hasUploadedData && (
                   <button
                     type="button"
-                    onClick={handleClearFilters}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer"
+                    onClick={() => setTeamSafeMode((prev) => !prev)}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                      teamSafeMode
+                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                        : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                    }`}
                   >
-                    <Icon name="filter" className="w-3 h-3" />
-                    <span>Clear ({activeFilterCount})</span>
+                    <Icon name={teamSafeMode ? 'eye' : 'eyeOff'} className="w-3.5 h-3.5" />
+                    <span>{teamSafeMode ? 'Team-Safe View: ON' : 'Team-Safe View: OFF (BA Working)'}</span>
+                  </button>
+                )}
+
+                {hasUploadedData && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMappingDrawer((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                      showMappingDrawer
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon name="sliders" className="w-3.5 h-3.5" />
+                    <span>CSV Import &amp; Mapping</span>
+                  </button>
+                )}
+
+                {hasUploadedData && (
+                  <button
+                    type="button"
+                    onClick={() => jiraFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer"
+                  >
+                    <Icon name="upload" className="w-3.5 h-3.5" />
+                    <span>Replace Jira CSV</span>
                   </button>
                 )}
               </div>
             </div>
-          </section>
 
-          {/* MAIN CONTENT */}
-          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-            {teamSafeMode && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-950">
-                  <Icon name="shieldCheck" className="w-5 h-5 text-emerald-600 shrink-0" />
+            {hasUploadedData && (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-100 flex items-center justify-between gap-2 overflow-x-auto">
+                <nav className="flex items-center gap-1 -mb-px" aria-label="Dashboard Sections">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('overview')}
+                    className={`px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
+                      activeTab === 'overview' ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Flow &amp; Status Overview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('hygiene')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
+                      activeTab === 'hygiene' ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon name="alertTriangle" className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Bad Jira Hygiene</span>
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+                      {hygieneReport.totalFlaggedRecords}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('tickets')}
+                    className={`px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
+                      activeTab === 'tickets' ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Jira Issues Ledger ({filteredRecords.length})
+                  </button>
+                </nav>
+
+                <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 py-1.5">
+                  <Icon name="database" className="w-3.5 h-3.5 text-slate-400" />
                   <span>
-                    <strong>Team-Safe View Active:</strong> Internal BA red flags and raw hygiene callouts are hidden. Insights focus on curiosity-led retrospective questions, working agreements, and 2-week flow experiments.
+                    File: <strong className="text-slate-700">{jiraFileName || 'Uploaded Jira CSV'}</strong> ({parsedJira.rows.length} rows, {parsedJira.headers.length} cols)
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setTeamSafeMode(false)}
-                  className="text-xs font-semibold text-emerald-800 underline hover:text-emerald-950 shrink-0 cursor-pointer"
-                >
-                  Switch to BA Working View
-                </button>
               </div>
             )}
+          </header>
 
-            {activeTab === 'overview' && (
-              <>
-                <section aria-label="Core Flow Percentile Metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <span>Cycle Time</span>
-                      <Icon name="clock" className="w-4 h-4 text-indigo-600" />
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">
-                        {flowMetrics.ct85 !== null ? `${flowMetrics.ct85}d` : '—'}
-                      </span>
-                      <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
-                        85th pct
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
-                      <span>50th (Med): <strong>{flowMetrics.ct50 !== null ? `${flowMetrics.ct50}d` : '—'}</strong></span>
-                      <span>95th: <strong>{flowMetrics.ct95 !== null ? `${flowMetrics.ct95}d` : '—'}</strong></span>
-                    </div>
+          <input
+            ref={jiraFileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleJiraFile(f);
+              e.target.value = '';
+            }}
+          />
+
+          {!hasUploadedData && (
+            <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col justify-center space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-10 text-center space-y-5">
+                <div className="mx-auto h-12 w-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                  <Icon name="fileSpreadsheet" className="w-6 h-6" />
+                </div>
+
+                <div className="max-w-xl mx-auto space-y-2">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">Upload Your Jira CSV Export to Begin</h2>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    No sample or placeholder data is loaded. Upload your team&apos;s <strong>Jira CSV</strong> to inspect imported columns, verify field mappings, slice by quarter or month, check Jira hygiene, and explore flow diagnostics.
+                  </p>
+                </div>
+
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingJira(true);
+                  }}
+                  onDragLeave={() => setIsDraggingJira(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingJira(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) handleJiraFile(f);
+                  }}
+                  onClick={() => jiraFileInputRef.current?.click()}
+                  className={`max-w-xl mx-auto rounded-xl border-2 border-dashed p-7 transition cursor-pointer ${
+                    isDraggingJira ? 'border-indigo-500 bg-indigo-50/70' : 'border-slate-300 hover:border-indigo-400 bg-slate-50/70 hover:bg-indigo-50/30'
+                  }`}
+                >
+                  <div className="flex flex-col items-center gap-2">
+                    <Icon name="upload" className="w-7 h-7 text-indigo-600" />
+                    <div className="text-sm font-semibold text-slate-900">Drag and drop your Jira CSV here, or click to choose a file</div>
+                    <div className="text-xs text-slate-500">Supports UTF-8 BOM, quoted fields with commas/newlines, and standard Jira date formats</div>
                   </div>
+                </div>
 
-                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <span>Lead Time</span>
-                      <Icon name="trendingUp" className="w-4 h-4 text-sky-600" />
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">
-                        {flowMetrics.lt85 !== null ? `${flowMetrics.lt85}d` : '—'}
-                      </span>
-                      <span className="text-xs font-semibold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded">
-                        85th pct
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
-                      <span>50th (Med): <strong>{flowMetrics.lt50 !== null ? `${flowMetrics.lt50}d` : '—'}</strong></span>
-                      <span>95th: <strong>{flowMetrics.lt95 !== null ? `${flowMetrics.lt95}d` : '—'}</strong></span>
-                    </div>
+                {fileError && (
+                  <div className="max-w-xl mx-auto rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-medium text-rose-800">{fileError}</div>
+                )}
+              </div>
+
+              <div className="bg-slate-100/90 rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700">Coming Soon</span>
+                  <div className="text-xs sm:text-sm text-slate-700">
+                    <strong>ActionableAgile CSV Upload:</strong> Column-level transition timestamps and stage cycle-time CSV ingestion will be wired in next. Right now, the dashboard runs strictly on your Jira CSV.
                   </div>
+                </div>
+              </div>
+            </main>
+          )}
 
-                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <span>Throughput</span>
-                      <Icon name="checkCircle" className="w-4 h-4 text-emerald-600" />
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">{flowMetrics.completedCount}</span>
-                      <span className="text-xs text-slate-500">completed</span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
-                      <span>
-                        Pace: <strong>{flowMetrics.weeklyThroughput !== null ? `${flowMetrics.weeklyThroughput}/wk` : '—'}</strong>
-                      </span>
-                      <span className="text-slate-400">Closed items</span>
-                    </div>
-                  </div>
+          {hasUploadedData && (
+            <>
+              {showMappingDrawer && (
+                <section aria-label="CSV Import Diagnostic & Column Mapping" className="bg-white border-b border-slate-200">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                          <Icon name="fileSpreadsheet" className="w-4 h-4 text-indigo-600" />
+                          <span>CSV Import &amp; Column Mapping Diagnostic</span>
+                        </h2>
+                        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                          {importDiagnostics.rowCount} rows imported
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
+                          {parsedJira.headers.length} columns detected
+                        </span>
+                      </div>
 
-                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <span>WIP &amp; Aging</span>
-                      <Icon name="layers" className="w-4 h-4 text-amber-600" />
+                      <div className="flex items-center gap-2">
+                        {Object.keys(mappingOverride).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setMappingOverride({})}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                          >
+                            <Icon name="rotateCcw" className="w-3 h-3" />
+                            <span>Reset Auto-Map</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleClearDataset}
+                          className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 cursor-pointer"
+                        >
+                          Remove File
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowMappingDrawer(false)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          aria-label="Collapse CSV diagnostic panel"
+                        >
+                          <Icon name="x" className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">{flowMetrics.wipCount}</span>
-                      <span className="text-xs text-slate-500">in-flight</span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs border-t border-slate-100 pt-2">
-                      <span className={flowMetrics.agingWipCount > 0 ? 'text-rose-700 font-semibold' : 'text-slate-600'}>
-                        Aging (&gt;{flowMetrics.benchmark85}d): <strong>{flowMetrics.agingWipCount}</strong>
-                      </span>
-                    </div>
-                  </div>
 
-                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <span>Efficiency &amp; Blocked</span>
-                      <Icon name="activity" className="w-4 h-4 text-violet-600" />
+                    <div className="bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Detected CSV Column Headers ({parsedJira.headers.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {parsedJira.headers.map((h) => (
+                          <span key={h} className="px-2 py-0.5 rounded bg-white border border-slate-200 text-xs font-mono text-slate-700">
+                            {h}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">
-                        {flowMetrics.flowEfficiencyPct !== null ? `${flowMetrics.flowEfficiencyPct}%` : '—'}
-                      </span>
-                      <span className="text-xs text-slate-500">active ratio</span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
-                      <span>Avg Blocked: <strong>{flowMetrics.avgBlockedDays}d</strong></span>
-                      <span>85th Blk: <strong>{flowMetrics.blocked85 !== null ? `${flowMetrics.blocked85}d` : '0d'}</strong></span>
+
+                    {(parsedJira.parseErrors.length > 0 || importDiagnostics.warnings.length > 0) && (
+                      <div className="space-y-1.5">
+                        {importDiagnostics.warnings.map((w, i) => (
+                          <div
+                            key={`w-${i}`}
+                            className={`rounded-lg px-3 py-2 text-xs border ${
+                              w.level === 'error'
+                                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                : w.level === 'warn'
+                                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                : 'bg-sky-50 border-sky-200 text-sky-900'
+                            }`}
+                          >
+                            <strong>{w.level === 'error' ? 'Action Needed:' : w.level === 'warn' ? 'Import Check:' : 'Note:'}</strong> {w.message}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                      {MAPPING_FIELDS.map((field) => {
+                        const currentCol = activeMapping[field.id] || '';
+                        return (
+                          <div
+                            key={field.id}
+                            className={`rounded-lg border p-2 text-xs ${
+                              currentCol ? 'bg-slate-50/70 border-slate-200' : field.required ? 'bg-amber-50/60 border-amber-300' : 'bg-white border-slate-200/80'
+                            }`}
+                          >
+                            <label className="block font-semibold text-slate-700 mb-1 truncate" title={field.label}>
+                              {field.label}
+                              {field.required && <span className="text-rose-600 ml-0.5">*</span>}
+                            </label>
+                            <select
+                              value={currentCol}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMappingOverride((prev) => ({ ...prev, [field.id]: val ? val : '__CLEAR__' }));
+                              }}
+                              className="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                              <option value="">— Not Mapped —</option>
+                              {parsedJira.headers.map((h) => (
+                                <option key={h} value={h}>
+                                  {h}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </section>
+              )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className={`${activeBAInsight ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
-                    {/* Percentile Trend Chart */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <div>
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                            {metricFocus === 'cycleTime' ? 'Cycle Time' : 'Lead Time'} Percentile Trend (50th &amp; 85th) vs. Throughput
-                          </h2>
-                          <p className="text-xs text-slate-500">
-                            Sliced by {timeGranularity === 'quarter' ? 'Quarter' : 'Month'} • Completed work items
-                          </p>
-                        </div>
-                        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-medium">
-                          <button
-                            type="button"
-                            onClick={() => setMetricFocus('cycleTime')}
-                            className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                              metricFocus === 'cycleTime' ? 'bg-white text-indigo-700 font-semibold shadow-2xs' : 'text-slate-600'
-                            }`}
-                          >
-                            Cycle Time
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setMetricFocus('leadTime')}
-                            className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                              metricFocus === 'leadTime' ? 'bg-white text-indigo-700 font-semibold shadow-2xs' : 'text-slate-600'
-                            }`}
-                          >
-                            Lead Time
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="h-64 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={trendChartData} margin={{ top: 10, right: 16, left: 0, bottom: 5 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                            <XAxis dataKey="periodLabel" tick={{ fontSize: 11, fill: '#475569' }} />
-                            <YAxis yAxisId="days" tick={{ fontSize: 11, fill: '#475569' }} />
-                            <YAxis yAxisId="tput" orientation="right" tick={{ fontSize: 11, fill: '#64748b' }} />
-                            <Tooltip contentStyle={{ borderRadius: '10px', borderColor: '#cbd5e1', fontSize: '12px' }} />
-                            <Legend wrapperStyle={{ fontSize: '12px' }} />
-                            <Bar yAxisId="tput" dataKey="throughput" name="Throughput (Items)" fill="#cbd5e1" radius={[4, 4, 0, 0]} barSize={24} />
-                            <Line yAxisId="days" type="monotone" dataKey="p50" name="50th Pct (Median Days)" stroke="#0ea5e9" strokeWidth={2.5} dot={{ r: 3.5 }} connectNulls />
-                            <Line yAxisId="days" type="monotone" dataKey="p85" name="85th Pct Days" stroke="#4f46e5" strokeWidth={2.5} dot={{ r: 4 }} connectNulls />
-                          </ComposedChart>
-                        </ResponsiveContainer>
-                      </div>
+              <section className="bg-white border-b border-slate-200">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                      {[
+                        { id: 'all', label: 'All Time' },
+                        { id: 'quarter', label: 'By Quarter' },
+                        { id: 'month', label: 'By Month' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setTimeGranularity(t.id);
+                            setSelectedPeriod('ALL');
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                            timeGranularity === t.id ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
                     </div>
 
-                    {/* Stage-by-Stage Bottleneck Chart */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div>
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2 flex-wrap">
-                            <span>Stage-by-Stage Time (50th &amp; 85th Percentile Days)</span>
-                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              Click bar or stage chip for BA Insight
-                            </span>
-                          </h2>
-                          <p className="text-xs text-slate-500">
-                            Amber = Wait / Queue stage • Indigo = Active execution stage
-                          </p>
+                    {timeGranularity !== 'all' && (
+                      <select
+                        value={selectedPeriod}
+                        onChange={(e) => setSelectedPeriod(e.target.value)}
+                        aria-label="Select time period"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="ALL">All {timeGranularity === 'quarter' ? 'Quarters' : 'Months'} ({availablePeriods.length})</option>
+                        {availablePeriods.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {filterableDimensions.map((dim) => {
+                      const opts = dimensionOptions[dim.id] || [];
+                      if (opts.length === 0) return null;
+                      const currentVal = dimensionFilters[dim.id] || 'ALL';
+                      return (
+                        <select
+                          key={dim.id}
+                          value={currentVal}
+                          onChange={(e) => setDimensionFilters((prev) => ({ ...prev, [dim.id]: e.target.value }))}
+                          aria-label={`Filter by ${dim.label}`}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                            currentVal !== 'ALL' ? 'bg-indigo-50 border-indigo-300 text-indigo-900 font-semibold' : 'bg-white border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          <option value="ALL">{dim.label}: All</option>
+                          {opts.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">
+                      Showing <strong className="text-slate-800">{filteredRecords.length}</strong> of {allRecords.length} issues
+                    </span>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimeGranularity('all');
+                          setSelectedPeriod('ALL');
+                          setDimensionFilters({});
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer"
+                      >
+                        <Icon name="filter" className="w-3 h-3" />
+                        <span>Clear ({activeFilterCount})</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+                <div className="rounded-xl bg-slate-100/90 border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                  <div className="flex items-center gap-2">
+                    <Icon name="info" className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>
+                      <strong>Jira-Only Mode:</strong> Durations reflect <em>Created to Resolved</em> span (completed items) and <em>Open Age</em> (unresolved items) from your Jira dates.
+                    </span>
+                  </div>
+                  {teamSafeMode && <span className="font-semibold text-emerald-800">Team-Safe View ON</span>}
+                </div>
+
+                {activeTab === 'overview' && (
+                  <>
+                    <section aria-label="Jira Flow & Duration Metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                          <span>Jira Span (Created to Done)</span>
+                          <Icon name="clock" className="w-4 h-4 text-indigo-600" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-bold text-slate-900">{flowMetrics.p85Span !== null ? `${flowMetrics.p85Span}d` : '—'}</span>
+                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">85th pct</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
+                          <span>50th: <strong>{flowMetrics.p50Span !== null ? `${flowMetrics.p50Span}d` : '—'}</strong></span>
+                          <span>95th: <strong>{flowMetrics.p95Span !== null ? `${flowMetrics.p95Span}d` : '—'}</strong></span>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5 mb-3">
-                        {stageChartData.map((s) => {
-                          const isSelected = selectedInsight?.kind === 'stage' && selectedInsight.stageId === s.stageId;
-                          return (
-                            <button
-                              key={s.stageId}
-                              type="button"
-                              onClick={() => setSelectedInsight({ kind: 'stage', stageId: s.stageId })}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                                isSelected
-                                  ? 'bg-indigo-600 text-white border-indigo-700'
-                                  : s.mode === 'wait'
-                                  ? 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
-                                  : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
-                              }`}
-                            >
-                              {s.stageLabel} • 85th: <strong>{s.p85}d</strong>
-                            </button>
-                          );
-                        })}
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                          <span>Completed Issues</span>
+                          <Icon name="checkCircle" className="w-4 h-4 text-emerald-600" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-bold text-slate-900">{flowMetrics.completedCount}</span>
+                          <span className="text-xs text-slate-500">of {flowMetrics.totalCount}</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 pt-2">
+                          <span>Pace: <strong>{flowMetrics.weeklyThroughput !== null ? `${flowMetrics.weeklyThroughput}/wk` : '—'}</strong></span>
+                          <span>With span: <strong>{flowMetrics.spanSampleCount}</strong></span>
+                        </div>
                       </div>
 
-                      <div className="h-64 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={stageChartData}
-                            margin={{ top: 10, right: 16, left: 0, bottom: 5 }}
-                            onClick={(state) => {
-                              const clickedLabel = state?.activeLabel;
-                              const match = stageChartData.find((d) => d.stageLabel === clickedLabel);
-                              if (match) {
-                                setSelectedInsight({ kind: 'stage', stageId: match.stageId });
-                              }
-                            }}
-                          >
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                            <XAxis dataKey="stageLabel" tick={{ fontSize: 11, fill: '#334155' }} />
-                            <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                            <Tooltip contentStyle={{ borderRadius: '10px', borderColor: '#cbd5e1', fontSize: '12px' }} />
-                            <Legend wrapperStyle={{ fontSize: '12px' }} />
-                            <Bar dataKey="p50" name="50th Pct (Days)" fill="#94a3b8" radius={[4, 4, 0, 0]} className="cursor-pointer" />
-                            <Bar dataKey="p85" name="85th Pct (Days)" radius={[4, 4, 0, 0]} className="cursor-pointer">
-                              {stageChartData.map((entry) => (
-                                <Cell key={entry.stageId} fill={entry.mode === 'wait' ? '#d97706' : '#4f46e5'} />
-                              ))}
-                            </Bar>
-                          </BarChart>
-                        </ResponsiveContainer>
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                          <span>Open / Unresolved</span>
+                          <Icon name="layers" className="w-4 h-4 text-amber-600" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-bold text-slate-900">{flowMetrics.openCount}</span>
+                          <span className="text-xs text-slate-500">med age: {flowMetrics.p50Age !== null ? `${flowMetrics.p50Age}d` : '—'}</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                          <span className={flowMetrics.agingOpenCount > 0 ? 'text-rose-700 font-semibold' : 'text-slate-600'}>
+                            Older than {flowMetrics.benchmarkDays}d: <strong>{flowMetrics.agingOpenCount}</strong>
+                          </span>
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Category & Aging WIP Row */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-                        <div className="mb-3">
-                          <h2 className="text-sm font-bold text-slate-900">
-                            Cycle Time by {primaryDimension ? primaryDimension.label : 'Category'} (Click to Inspect)
-                          </h2>
-                          <p className="text-xs text-slate-500">
-                            Click any category pill or bar to load tailored BA &amp; coaching commentary
-                          </p>
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                          <span>Blocked Signals</span>
+                          <Icon name="activity" className="w-4 h-4 text-violet-600" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-bold text-slate-900">{flowMetrics.blockedCount}</span>
+                          <span className="text-xs text-slate-500">flagged items</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-xs text-slate-500 border-t border-slate-100 pt-2">
+                          <span>Stage dwell needs AA CSV</span>
+                        </div>
+                      </div>
+                    </section>
+
+                    {!chartsReady && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900">
+                        Charts library did not initialize cleanly in this environment; tables, filters, hygiene checks, and insights remain available below.
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                      <div className={`${activeInsight ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
+                        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                          <div className="mb-4">
+                            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                              Duration Percentiles (50th &amp; 85th Days) vs. Completed Count by {timeGranularity === 'quarter' ? 'Quarter' : 'Month'}
+                            </h2>
+                          </div>
+
+                          {chartsReady && trendChartData.length > 0 ? (
+                            <div className="h-64 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <ComposedChart data={trendChartData} margin={{ top: 10, right: 16, left: 0, bottom: 5 }}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                  <XAxis dataKey="periodLabel" tick={{ fontSize: 11, fill: '#475569' }} />
+                                  <YAxis yAxisId="days" tick={{ fontSize: 11, fill: '#475569' }} />
+                                  <YAxis yAxisId="cnt" orientation="right" tick={{ fontSize: 11, fill: '#64748b' }} />
+                                  <Tooltip contentStyle={{ borderRadius: '10px', borderColor: '#cbd5e1', fontSize: '12px' }} />
+                                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                                  <Bar yAxisId="cnt" dataKey="completedCount" name="Completed Issues" fill="#cbd5e1" radius={[4, 4, 0, 0]} barSize={24} />
+                                  <Line yAxisId="days" type="monotone" dataKey="p50" name="50th Pct (Days)" stroke="#0ea5e9" strokeWidth={2.5} dot={{ r: 3.5 }} connectNulls />
+                                  <Line yAxisId="days" type="monotone" dataKey="p85" name="85th Pct (Days)" stroke="#4f46e5" strokeWidth={2.5} dot={{ r: 4 }} connectNulls />
+                                </ComposedChart>
+                              </ResponsiveContainer>
+                            </div>
+                          ) : (
+                            <div className="h-40 flex items-center justify-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                              No parseable dates found for time-series grouping.
+                            </div>
+                          )}
                         </div>
 
-                        {categoryBreakdownData.length > 0 ? (
-                          <>
-                            <div className="flex flex-wrap gap-1.5 mb-3">
+                        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                          <div className="mb-3">
+                            <h2 className="text-sm sm:text-base font-bold text-slate-900">Jira Status Volume &amp; 85th Percentile Duration</h2>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 mb-3">
+                            {statusChartData.map((st) => {
+                              const isSel = selectedInsight?.kind === 'status' && selectedInsight.statusId === st.statusId;
+                              return (
+                                <button
+                                  key={st.statusId}
+                                  type="button"
+                                  onClick={() => setSelectedInsight({ kind: 'status', statusId: st.statusId })}
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                                    isSel ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50'
+                                  }`}
+                                >
+                                  {st.statusLabel} ({st.itemCount}) • 85th: <strong>{st.p85}d</strong>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {chartsReady && statusChartData.length > 0 && (
+                            <div className="h-56 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={statusChartData} margin={{ top: 10, right: 16, left: 0, bottom: 5 }}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                  <XAxis dataKey="statusLabel" tick={{ fontSize: 11, fill: '#334155' }} />
+                                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
+                                  <Tooltip contentStyle={{ borderRadius: '10px', borderColor: '#cbd5e1', fontSize: '12px' }} />
+                                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                                  <Bar dataKey="itemCount" name="Issue Count" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+                                  <Bar dataKey="p85" name="85th Pct Days" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            </div>
+                          )}
+                        </div>
+
+                        {primaryDimension && categoryBreakdownData.length > 0 && (
+                          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                            <h2 className="text-sm font-bold text-slate-900 mb-3">85th Pct Days by {primaryDimension.label}</h2>
+                            <div className="flex flex-wrap gap-1.5">
                               {categoryBreakdownData.map((c) => {
-                                const isSel =
-                                  selectedInsight?.kind === 'field' && selectedInsight.categoryValue === c.category;
+                                const isSel = selectedInsight?.kind === 'field' && selectedInsight.categoryValue === c.category;
                                 return (
                                   <button
                                     key={c.category}
@@ -1985,412 +1475,189 @@ AP-201,Legacy report export deprecated flag,Task,Low,In Progress,Elena Rostova,P
                                     onClick={() =>
                                       setSelectedInsight({
                                         kind: 'field',
-                                        dimId: primaryDimension.id,
-                                        dimLabel: primaryDimension.label,
+                                        dimId: c.dimId,
+                                        dimLabel: c.dimLabel,
                                         categoryValue: c.category,
                                       })
                                     }
-                                    className={`px-2 py-0.5 rounded text-xs font-medium border transition cursor-pointer ${
-                                      isSel
-                                        ? 'bg-indigo-600 text-white border-indigo-700'
-                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-200'
+                                    className={`px-2.5 py-1 rounded text-xs font-medium border transition cursor-pointer ${
+                                      isSel ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50'
                                     }`}
                                   >
-                                    {c.category} ({c.totalCount})
+                                    {c.category} ({c.totalCount}) • 85th: <strong>{c.p85}d</strong>
                                   </button>
                                 );
                               })}
                             </div>
-                            <div className="h-52 w-full">
-                              <ResponsiveContainer width="100%" height="100%">
-                                <BarChart
-                                  data={categoryBreakdownData}
-                                  layout="vertical"
-                                  margin={{ top: 5, right: 16, left: 10, bottom: 5 }}
-                                  onClick={(state) => {
-                                    const val = state?.activeLabel;
-                                    if (val && primaryDimension) {
-                                      setSelectedInsight({
-                                        kind: 'field',
-                                        dimId: primaryDimension.id,
-                                        dimLabel: primaryDimension.label,
-                                        categoryValue: val,
-                                      });
-                                    }
-                                  }}
-                                >
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                  <XAxis type="number" tick={{ fontSize: 11, fill: '#475569' }} />
-                                  <YAxis type="category" dataKey="category" width={90} tick={{ fontSize: 11, fill: '#334155' }} />
-                                  <Tooltip contentStyle={{ borderRadius: '10px', borderColor: '#cbd5e1', fontSize: '12px' }} />
-                                  <Bar dataKey="p85" name="85th Pct Cycle Time (d)" fill="#6366f1" radius={[0, 4, 4, 0]} className="cursor-pointer" />
-                                  <Bar dataKey="p50" name="50th Pct Cycle Time (d)" fill="#cbd5e1" radius={[0, 4, 4, 0]} className="cursor-pointer" />
-                                </BarChart>
-                              </ResponsiveContainer>
-                            </div>
-                          </>
-                        ) : (
-                          <p className="text-xs text-slate-500 py-8 text-center">
-                            No Jira dimension columns detected in current CSVs.
-                          </p>
+                          </div>
                         )}
                       </div>
 
-                      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-3">
-                          <div>
-                            <h2 className="text-sm font-bold text-slate-900">
-                              Aging WIP vs. 85th Pct ({flowMetrics.benchmark85}d)
-                            </h2>
-                            <p className="text-xs text-slate-500">
-                              {flowMetrics.agingWipCount} of {flowMetrics.wipCount} open items exceed 85th pct cycle time
-                            </p>
-                          </div>
-                        </div>
-
-                        {wipDistributionData.length > 0 ? (
-                          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                            {wipDistributionData.map((item) => {
-                              const pctRatio = Math.min(100, Math.round((item.age / Math.max(1, flowMetrics.benchmark85 * 1.25)) * 100));
-                              return (
-                                <div
-                                  key={item.key}
-                                  className={`p-2.5 rounded-lg border text-xs ${
-                                    item.isAging
-                                      ? 'bg-rose-50/70 border-rose-200'
-                                      : 'bg-slate-50/70 border-slate-200'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span className="font-mono font-bold text-slate-900 shrink-0">{item.key}</span>
-                                      <span className="truncate text-slate-700">{item.summary}</span>
-                                    </div>
-                                    <span
-                                      className={`shrink-0 font-bold px-2 py-0.5 rounded-full ${
-                                        item.isAging
-                                          ? 'bg-rose-600 text-white'
-                                          : 'bg-slate-200 text-slate-800'
-                                      }`}
-                                    >
-                                      {item.age}d
-                                    </span>
-                                  </div>
-                                  <div className="mt-1.5 w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full ${item.isAging ? 'bg-rose-500' : 'bg-indigo-500'}`}
-                                      style={{ width: `${pctRatio}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-500 py-8 text-center">
-                            No open / in-flight items in the current filter slice.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* RIGHT INSIGHT PANEL */}
-                  {activeBAInsight && (
-                    <aside className="lg:col-span-4">
-                      <div className="sticky top-28 bg-white rounded-xl border border-indigo-200 shadow-sm p-5 space-y-4">
-                        <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                          <div>
-                            <span className="inline-block text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                              {activeBAInsight.badge}
-                            </span>
-                            <h3 className="text-base font-bold text-slate-900 mt-1">{activeBAInsight.title}</h3>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedInsight(null)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                            aria-label="Close BA insight panel"
-                          >
-                            <Icon name="x" className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2.5 border border-slate-200/70">
-                          <div>
-                            <div className="text-[11px] text-slate-500">50th Pct</div>
-                            <div className="text-sm font-bold text-slate-900">
-                              {activeBAInsight.p50 !== null ? `${activeBAInsight.p50}d` : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[11px] text-slate-500">85th Pct</div>
-                            <div className="text-sm font-bold text-indigo-700">
-                              {activeBAInsight.p85 !== null ? `${activeBAInsight.p85}d` : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[11px] text-slate-500">95th Pct</div>
-                            <div className="text-sm font-bold text-slate-900">
-                              {activeBAInsight.p95 !== null ? `${activeBAInsight.p95}d` : '—'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                            {teamSafeMode ? 'Flow Observation' : 'BA Flow Diagnosis'}
-                          </div>
-                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{activeBAInsight.diagnosis}</p>
-                        </div>
-
-                        {!teamSafeMode && (
-                          <>
-                            <div className="rounded-lg bg-amber-50/80 border border-amber-200 p-3">
-                              <div className="text-xs font-bold text-amber-950 flex items-center gap-1.5 mb-1.5">
-                                <Icon name="lightbulb" className="w-3.5 h-3.5 text-amber-700" />
-                                <span>Internal BA Cheat Sheet: Failure Modes</span>
-                              </div>
-                              <ul className="space-y-1 text-xs text-amber-950 list-disc pl-4">
-                                {(activeBAInsight.failureModes || []).map((fm, i) => (
-                                  <li key={i}>{fm}</li>
-                                ))}
-                              </ul>
-                            </div>
-
-                            {activeBAInsight.topTickets && activeBAInsight.topTickets.length > 0 && (
+                      {activeInsight && (
+                        <aside className="lg:col-span-4">
+                          <div className="sticky top-28 bg-white rounded-xl border border-indigo-200 shadow-sm p-5 space-y-4">
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
                               <div>
-                                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                  Inspect Ticket Keys First
+                                <span className="inline-block text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                                  {activeInsight.badge}
+                                </span>
+                                <h3 className="text-base font-bold text-slate-900 mt-1">{activeInsight.title}</h3>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedInsight(null)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                aria-label="Close insight panel"
+                              >
+                                <Icon name="x" className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2.5 border border-slate-200/70">
+                              <div>
+                                <div className="text-[11px] text-slate-500">50th Pct</div>
+                                <div className="text-sm font-bold text-slate-900">{activeInsight.p50 !== null ? `${activeInsight.p50}d` : '—'}</div>
+                              </div>
+                              <div>
+                                <div className="text-[11px] text-slate-500">85th Pct</div>
+                                <div className="text-sm font-bold text-indigo-700">{activeInsight.p85 !== null ? `${activeInsight.p85}d` : '—'}</div>
+                              </div>
+                              <div>
+                                <div className="text-[11px] text-slate-500">95th Pct</div>
+                                <div className="text-sm font-bold text-slate-900">{activeInsight.p95 !== null ? `${activeInsight.p95}d` : '—'}</div>
+                              </div>
+                            </div>
+
+                            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{activeInsight.diagnosis}</p>
+
+                            {!teamSafeMode && (
+                              <div className="rounded-lg bg-amber-50/80 border border-amber-200 p-3">
+                                <div className="text-xs font-bold text-amber-950 flex items-center gap-1.5 mb-1.5">
+                                  <Icon name="lightbulb" className="w-3.5 h-3.5 text-amber-700" />
+                                  <span>Internal BA Cheat Sheet</span>
                                 </div>
-                                <div className="space-y-1.5">
-                                  {activeBAInsight.topTickets.map((t) => (
-                                    <div
-                                      key={t.key}
-                                      className="flex items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-md px-2.5 py-1.5"
-                                    >
-                                      <div className="min-w-0">
-                                        <span className="font-mono font-bold text-indigo-700 mr-1.5">{t.key}</span>
-                                        <span className="text-slate-700 truncate">{t.summary}</span>
-                                      </div>
-                                      <span className="font-semibold text-slate-900 shrink-0">
-                                        {typeof t.stageDays === 'number'
-                                          ? `${t.stageDays}d`
-                                          : typeof t.cycleTime === 'number'
-                                          ? `${t.cycleTime}d`
-                                          : `${t.ageDays ?? 0}d age`}
-                                      </span>
-                                    </div>
+                                <ul className="space-y-1 text-xs text-amber-950 list-disc pl-4">
+                                  {(activeInsight.failureModes || []).map((fm, i) => (
+                                    <li key={i}>{fm}</li>
                                   ))}
-                                </div>
+                                </ul>
                               </div>
                             )}
-                          </>
-                        )}
 
-                        <div className="rounded-lg bg-emerald-50/80 border border-emerald-200 p-3 space-y-2">
-                          <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                            <Icon name="sparkles" className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>Team Coaching Pack: Retro &amp; Experiment</span>
+                            <div className="rounded-lg bg-emerald-50/80 border border-emerald-200 p-3 space-y-2">
+                              <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                                <Icon name="sparkles" className="w-3.5 h-3.5 text-emerald-700" />
+                                <span>Team Coaching Pack</span>
+                              </div>
+                              <ul className="space-y-1 text-xs text-emerald-950 list-disc pl-4">
+                                {(activeInsight.coachingQuestions || []).map((q, i) => (
+                                  <li key={i}>{q}</li>
+                                ))}
+                              </ul>
+                              {activeInsight.experiment && (
+                                <div className="pt-1.5 border-t border-emerald-200/80 text-xs text-emerald-900">
+                                  <strong>2-Week Experiment:</strong> {activeInsight.experiment}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <ul className="space-y-1 text-xs text-emerald-950 list-disc pl-4">
-                            {(activeBAInsight.coachingQuestions || []).map((q, i) => (
-                              <li key={i}>{q}</li>
-                            ))}
-                          </ul>
-                          {activeBAInsight.experiment && (
-                            <div className="pt-1.5 border-t border-emerald-200/80 text-xs text-emerald-900">
-                              <strong>2-Week Experiment:</strong> {activeBAInsight.experiment}
+                        </aside>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'hygiene' && (
+                  <section aria-label="Bad Jira Hygiene Diagnostics" className="space-y-5">
+                    <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-base sm:text-lg font-bold text-slate-900">Bad Jira Hygiene &amp; Data Distortion Checks</h2>
+                        <p className="text-xs sm:text-sm text-slate-600 mt-1">Separates Jira data anomalies from genuine delivery bottlenecks.</p>
+                      </div>
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2 text-right">
+                        <div className="text-[11px] font-semibold uppercase text-amber-800">Flagged Issues</div>
+                        <div className="text-xl font-bold text-amber-950">{hygieneReport.totalFlaggedRecords}</div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {hygieneReport.checks.map((check) => (
+                        <div key={check.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold text-slate-900">{check.title}</h3>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                              {check.count} {check.badge ? `• ${check.badge}` : 'items'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">{check.distortionNote}</p>
+                          {check.items.length > 0 && (
+                            <div className="border-t border-slate-100 pt-2 space-y-1 max-h-40 overflow-y-auto">
+                              {check.items.map((item) => (
+                                <div key={`${check.id}-${item.key}`} className="text-xs bg-slate-50 px-2.5 py-1 rounded border border-slate-200/70">
+                                  <span className="font-mono font-bold mr-1.5">{item.key}</span>
+                                  <span className="text-slate-600">{item.reason}</span>
+                                </div>
+                              ))}
                             </div>
                           )}
                         </div>
-                      </div>
-                    </aside>
-                  )}
-                </div>
-
-                {!activeBAInsight && (
-                  <div className="bg-indigo-50/60 border border-indigo-200/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
-                    <div className="flex items-center gap-2">
-                      <Icon name="info" className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <span>
-                        <strong>Tip:</strong> Click any workflow stage chip/bar or Jira category above to open the{' '}
-                        {teamSafeMode ? 'Team Coaching Pack' : 'BA Insight Drawer & Internal Cheat Sheet'}.
-                      </span>
-                    </div>
-                    {stageChartData[0] && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInsight({ kind: 'stage', stageId: stageChartData[0].stageId })}
-                        className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
-                      >
-                        <span>Inspect {stageChartData[0].stageLabel}</span>
-                        <Icon name="chevronRight" className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {activeTab === 'hygiene' && (
-              <section aria-label="Bad Jira Hygiene Diagnostics" className="space-y-5">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                        <Icon name="alertTriangle" className="w-5 h-5 text-amber-600" />
-                        <span>Bad Jira Hygiene &amp; Data Distortion Diagnostics</span>
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-3xl">
-                        Separated from delivery flow metrics so you can distinguish <strong>data-entry artifacts</strong> (bulk closes, skipped columns, zombie tickets, unjoined keys) from true workflow bottlenecks.
-                      </p>
-                    </div>
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2 text-right">
-                      <div className="text-[11px] font-semibold uppercase text-amber-800">Flagged Records</div>
-                      <div className="text-xl font-bold text-amber-950">{hygieneReport.totalFlaggedRecords}</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {hygieneReport.checks.map((check) => (
-                    <div
-                      key={check.id}
-                      className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between space-y-4"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-slate-900">{check.title}</h3>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              check.count === 0
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : check.severity === 'high'
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {check.count} {check.badge ? `• ${check.badge}` : 'items'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          <strong className="text-slate-800">How this distorts metrics:</strong> {check.distortionNote}
-                        </p>
-                      </div>
-
-                      {check.items.length > 0 ? (
-                        <div className="border-t border-slate-100 pt-3 space-y-1.5 max-h-48 overflow-y-auto">
-                          {check.items.map((item) => (
-                            <div
-                              key={`${check.id}-${item.key}`}
-                              className="flex items-center justify-between gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-md border border-slate-200/70"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-mono font-bold text-slate-900 mr-1.5">{item.key}</span>
-                                <span className="text-slate-600">{item.hygieneReason}</span>
-                              </div>
-                              {!teamSafeMode && (
-                                <span className="text-[11px] font-medium text-indigo-700 shrink-0">
-                                  {item.dimValues?.assignee?.[0] || ''}
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-xs text-emerald-700 bg-emerald-50/60 rounded-lg px-3 py-2 border border-emerald-200/70">
-                          No anomalies detected for this check in the current dataset.
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {activeTab === 'tickets' && (
-              <section aria-label="Joined Ticket Ledger" className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Joined Flow &amp; Jira Ticket Ledger</h2>
-                    <p className="text-xs text-slate-500">
-                      Showing {filteredRecords.length} items matching active filters
-                    </p>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-xs">
-                    <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider">
-                      <tr>
-                        <th className="px-4 py-3 text-left">Key</th>
-                        <th className="px-4 py-3 text-left">Summary</th>
-                        <th className="px-4 py-3 text-left">State</th>
-                        <th className="px-4 py-3 text-right">Cycle Time</th>
-                        <th className="px-4 py-3 text-right">Lead Time</th>
-                        <th className="px-4 py-3 text-right">Blocked</th>
-                        <th className="px-4 py-3 text-left">Join</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {filteredRecords.map((rec) => (
-                        <tr key={rec.key} className="hover:bg-slate-50/80">
-                          <td className="px-4 py-2.5 font-mono font-bold text-indigo-700 whitespace-nowrap">{rec.key}</td>
-                          <td className="px-4 py-2.5 text-slate-800 max-w-xs truncate" title={rec.summary}>
-                            {rec.summary}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap">
-                            {rec.isCompleted ? (
-                              <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Completed
-                              </span>
-                            ) : (
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                  (rec.ageDays || 0) > flowMetrics.benchmark85
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                }`}
-                              >
-                                In-Flight ({rec.ageDays ?? 0}d)
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
-                            {typeof rec.cycleTime === 'number' ? `${rec.cycleTime}d` : '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-slate-700 whitespace-nowrap">
-                            {typeof rec.leadTime === 'number' ? `${rec.leadTime}d` : '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-slate-700 whitespace-nowrap">
-                            {rec.blockedDays > 0 ? `${rec.blockedDays}d` : '0d'}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap">
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium ${
-                                rec.joinStatus === 'Matched'
-                                  ? 'bg-slate-100 text-slate-700'
-                                  : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              {rec.joinStatus}
-                            </span>
-                          </td>
-                        </tr>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-          </main>
+                    </div>
+                  </section>
+                )}
+
+                {activeTab === 'tickets' && (
+                  <section aria-label="Jira Issues Ledger" className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                    <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-base font-bold text-slate-900">Jira Issues Ledger ({displayedTickets.length})</h2>
+                      <input
+                        type="text"
+                        value={ticketSearch}
+                        onChange={(e) => setTicketSearch(e.target.value)}
+                        placeholder="Search key, summary, or status..."
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-800 w-full sm:w-64"
+                      />
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-slate-200 text-xs">
+                        <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider">
+                          <tr>
+                            <th className="px-4 py-3 text-left">Key</th>
+                            <th className="px-4 py-3 text-left">Summary</th>
+                            <th className="px-4 py-3 text-left">Status</th>
+                            <th className="px-4 py-3 text-left">Created</th>
+                            <th className="px-4 py-3 text-left">Resolved</th>
+                            <th className="px-4 py-3 text-right">Span / Open Age</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {displayedTickets.map((rec) => (
+                            <tr key={rec.key} className="hover:bg-slate-50/80">
+                              <td className="px-4 py-2.5 font-mono font-bold text-indigo-700 whitespace-nowrap">{rec.key}</td>
+                              <td className="px-4 py-2.5 text-slate-800 max-w-xs truncate" title={rec.summary}>{rec.summary}</td>
+                              <td className="px-4 py-2.5 whitespace-nowrap">{rec.status}</td>
+                              <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{formatShortDate(rec.createdDate)}</td>
+                              <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{formatShortDate(rec.resolvedDate)}</td>
+                              <td className="px-4 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                {rec.isCompleted
+                                  ? rec.jiraSpanDays !== null ? `${rec.jiraSpanDays}d span` : '—'
+                                  : rec.openAgeDays !== null ? `${rec.openAgeDays}d open` : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+              </main>
+            </>
+          )}
         </div>
       );
     }
 
-    const rootEl = document.getElementById('root');
-    const root = ReactDOM.createRoot(rootEl);
+    const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<AgileDiagnosticDashboard />);
   </script>
 </body>
