@@ -5,346 +5,261 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Home Zone - User &amp; Access Flow Diagnostic</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
-  <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
-  <script crossorigin src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
-  <script crossorigin src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+  <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased">
   <div id="root"></div>
 
-  <script type="text/babel">
-    const { useState, useMemo, useRef, useEffect } = React;
-    const {
-      ResponsiveContainer,
-      ComposedChart,
-      Bar,
-      Line,
-      XAxis,
-      YAxis,
-      CartesianGrid,
-      Tooltip,
-      Legend,
-    } = window.Recharts || {};
+  <script>
+    (function () {
+      const TARGET_PROJECT = 'Home Zone - User & Access';
+      const AGING_DAYS = 14;
 
-    const TARGET_PROJECT = 'Home Zone - User & Access';
-    const AGING_THRESHOLD_DAYS = 14;
-
-    function normHeader(h) {
-      return String(h || '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    function stripBom(text) {
-      if (typeof text !== 'string') return '';
-      return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    }
-
-    function parseDateSafe(val) {
-      if (val === null || val === undefined) return null;
-      const str = String(val).trim();
-      if (!str || str.toLowerCase() === 'unresolved' || /^-?\d+(\.\d+)?$/.test(str)) return null;
-
-      const jiraMatch = str.match(/^(\d{1,2})\/([A-Za-z]{3})\/(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-      if (jiraMatch) {
-        const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-        const day = Number(jiraMatch[1]);
-        const month = months[jiraMatch[2].toLowerCase()];
-        let year = Number(jiraMatch[3]);
-        if (year < 100) year += year >= 70 ? 1900 : 2000;
-        let hour = Number(jiraMatch[4]);
-        const minute = Number(jiraMatch[5]);
-        const second = Number(jiraMatch[6] || 0);
-        const ampm = (jiraMatch[7] || '').toUpperCase();
-        if (ampm === 'PM' && hour < 12) hour += 12;
-        if (ampm === 'AM' && hour === 12) hour = 0;
-        if (month !== undefined) {
-          const d = new Date(Date.UTC(year, month, day, hour, minute, second));
-          if (!Number.isNaN(d.getTime())) return d;
-        }
-      }
-
-      const normalized = str.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
-      const direct = new Date(normalized);
-      if (!Number.isNaN(direct.getTime())) return direct;
-
-      const slash = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(.*))?$/);
-      if (slash) {
-        const p1 = Number(slash[1]);
-        const p2 = Number(slash[2]);
-        let year = Number(slash[3]);
-        if (year < 100) year += year >= 70 ? 1900 : 2000;
-        const day = p1 > 12 ? p1 : p2;
-        const month = p1 > 12 ? p2 : p1;
-        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-          const parsed = new Date(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00Z`);
-          if (!Number.isNaN(parsed.getTime())) return parsed;
-        }
-      }
-      return null;
-    }
-
-    function daysBetween(startDate, endDate) {
-      if (!startDate || !endDate) return null;
-      return Math.max(0, Number(((endDate.getTime() - startDate.getTime()) / 86400000).toFixed(1)));
-    }
-
-    function average(nums) {
-      const valid = (nums || []).filter((n) => typeof n === 'number' && !Number.isNaN(n));
-      if (valid.length === 0) return null;
-      return Number((valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(1));
-    }
-
-    function getMonthInfo(date) {
-      if (!date || Number.isNaN(date.getTime())) return null;
-      const y = date.getUTCFullYear();
-      const m = date.getUTCMonth();
-      const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return { key: `${y}-${String(m + 1).padStart(2, '0')}`, label: `${names[m]} ${y}` };
-    }
-
-    function getQuarterInfo(date) {
-      if (!date || Number.isNaN(date.getTime())) return null;
-      const y = date.getUTCFullYear();
-      const q = Math.floor(date.getUTCMonth() / 3) + 1;
-      return { key: `${y}-Q${q}`, label: `Q${q} ${y}` };
-    }
-
-    function formatDelta(current, previous) {
-      if (previous === null || previous === undefined || previous === 0) {
-        return current > 0 ? `+${current} (new)` : '0';
-      }
-      const diff = Number((current - previous).toFixed(1));
-      const pct = Number((((current - previous) / Math.abs(previous)) * 100).toFixed(1));
-      const sign = diff > 0 ? '+' : '';
-      return `${sign}${diff} (${sign}${pct}%)`;
-    }
-
-    function detectColumns(headers = []) {
-      const findCol = (candidates) => {
-        for (const c of candidates) {
-          const exact = headers.find((h) => normHeader(h) === c);
-          if (exact) return exact;
-        }
-        return headers.find((h) => candidates.some((c) => normHeader(h).includes(c))) || '';
+      const state = {
+        fileName: '',
+        rows: [],
+        headers: [],
+        teamSafe: false,
+        excludeEpics: false,
+        granularity: 'month',
+        period: 'ALL',
+        issueType: 'ALL',
+        focus: 'ALL',
+        tab: 'overview',
+        selectedStatus: null,
       };
 
-      const labelCols = headers.filter((h) => normHeader(h).startsWith('labels'));
+      const root = document.getElementById('root');
 
-      return {
-        key: findCol(['issue key', 'key', 'issue id', 'id']),
-        project: findCol(['project name', 'project']),
-        summary: findCol(['summary', 'title']),
-        status: findCol(['status', 'state']),
-        issuetype: findCol(['issue type', 'issuetype', 'type']),
-        priority: findCol(['priority']),
-        created: findCol(['created', 'created date', 'date created']),
-        resolved: findCol(['resolved', 'resolution date', 'resolved date', 'closed', 'completed']),
-        devStart: findCol(['custom field dev start', 'dev start']),
-        issueComplete: findCol(['custom field issue complete', 'issue complete']),
-        labelCols,
-        flagged: findCol(['flagged', 'flag', 'blocked', 'impediment']),
-      };
-    }
-
-    function isDone(statusText, resolvedDate, issueCompleteDate) {
-      if (resolvedDate || issueCompleteDate) return true;
-      const s = String(statusText || '').toLowerCase();
-      return ['done', 'closed', 'resolved', 'complete', 'cancelled', 'canceled', 'released'].some((k) => s.includes(k));
-    }
-
-    function isFlaggedOn(row, cols, statusText) {
-      if (cols.flagged) {
-        const fv = String(row[cols.flagged] || '').toLowerCase().trim();
-        if (fv && !['false', 'no', 'none', '0', 'unflagged', 'null', 'nan'].includes(fv)) return true;
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
       }
-      const st = String(statusText || '').toLowerCase();
-      if (st.includes('flagged') || st.includes('block') || st.includes('impediment')) return true;
-      if (Array.isArray(cols.labelCols)) {
-        for (const lc of cols.labelCols) {
-          const lv = String(row[lc] || '').toLowerCase();
-          if (lv.includes('flagged') || lv.includes('blocked') || lv.includes('impediment')) return true;
-        }
+
+      function norm(h) {
+        return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
       }
-      return false;
-    }
 
-    function FlowDiagnosticApp() {
-      const [csvText, setCsvText] = useState('');
-      const [fileName, setFileName] = useState('');
-      const [teamSafeView, setTeamSafeView] = useState(false);
-      const [excludeEpics, setExcludeEpics] = useState(false);
-      const [granularity, setGranularity] = useState('month'); // 'month' | 'quarter'
-      const [selectedPeriod, setSelectedPeriod] = useState('ALL');
-      const [issueTypeFilter, setIssueTypeFilter] = useState('ALL');
-      const [focusFilter, setFocusFilter] = useState('ALL'); // 'ALL' | 'FLAGGED' | 'OPEN_AGING'
-      const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'hygiene'
-      const [selectedInsight, setSelectedInsight] = useState(null);
-      const fileInputRef = useRef(null);
+      function stripBom(t) {
+        return typeof t === 'string' && t.charCodeAt(0) === 0xfeff ? t.slice(1) : (t || '');
+      }
 
-      useEffect(() => {
-        setSelectedPeriod('ALL');
-        setGranularity('month');
-        setIssueTypeFilter('ALL');
-        setFocusFilter('ALL');
-        setExcludeEpics(false);
-        setSelectedInsight(null);
-      }, [csvText]);
-
-      const parsed = useMemo(() => {
-        if (!csvText.trim()) return { rows: [], headers: [] };
-        const res = window.Papa.parse(stripBom(csvText), { header: true, skipEmptyLines: true });
-        const headers = Array.isArray(res.meta?.fields)
-          ? res.meta.fields.map((h) => String(h).trim()).filter(Boolean)
-          : Object.keys(res.data?.[0] || {});
-        return { rows: Array.isArray(res.data) ? res.data : [], headers };
-      }, [csvText]);
-
-      const hasData = csvText.trim().length > 0 && parsed.headers.length > 0;
-      const cols = useMemo(() => detectColumns(parsed.headers), [parsed.headers]);
-
-      const projectScoped = useMemo(() => {
-        if (!parsed.rows.length) return { rows: [], filteredToTarget: false, totalBeforeFilter: 0 };
-        if (!cols.project) return { rows: parsed.rows, filteredToTarget: false, totalBeforeFilter: parsed.rows.length };
-        const matched = parsed.rows.filter(
-          (r) => String(r[cols.project] || '').trim().toLowerCase() === TARGET_PROJECT.toLowerCase()
-        );
-        if (matched.length > 0) {
-          return { rows: matched, filteredToTarget: true, totalBeforeFilter: parsed.rows.length };
+      function parseDateSafe(val) {
+        if (val === null || val === undefined) return null;
+        const s = String(val).trim();
+        if (!s || s.toLowerCase() === 'unresolved' || /^-?\d+(\.\d+)?$/.test(s)) return null;
+        const m = s.match(/^(\d{1,2})\/([A-Za-z]{3})\/(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+        if (m) {
+          const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+          const day = Number(m[1]);
+          const mon = months[m[2].toLowerCase()];
+          let yr = Number(m[3]);
+          if (yr < 100) yr += yr >= 70 ? 1900 : 2000;
+          let hr = Number(m[4]);
+          const min = Number(m[5]);
+          const sec = Number(m[6] || 0);
+          const ap = (m[7] || '').toUpperCase();
+          if (ap === 'PM' && hr < 12) hr += 12;
+          if (ap === 'AM' && hr === 12) hr = 0;
+          if (mon !== undefined) {
+            const d = new Date(Date.UTC(yr, mon, day, hr, min, sec));
+            if (!Number.isNaN(d.getTime())) return d;
+          }
         }
-        return { rows: parsed.rows, filteredToTarget: false, totalBeforeFilter: parsed.rows.length };
-      }, [parsed.rows, cols.project]);
+        const d2 = new Date(s);
+        return Number.isNaN(d2.getTime()) ? null : d2;
+      }
 
-      const records = useMemo(() => {
-        const baseRows = projectScoped.rows;
-        if (!baseRows.length) return [];
+      function daysBetween(a, b) {
+        if (!a || !b) return null;
+        return Math.max(0, Number(((b.getTime() - a.getTime()) / 86400000).toFixed(1)));
+      }
+
+      function avg(arr) {
+        const v = arr.filter((x) => typeof x === 'number' && !Number.isNaN(x));
+        if (!v.length) return null;
+        return Number((v.reduce((x, y) => x + y, 0) / v.length).toFixed(1));
+      }
+
+      function monthInfo(d) {
+        if (!d || Number.isNaN(d.getTime())) return null;
+        const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return { key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, label: `${names[d.getUTCMonth()]} ${d.getUTCFullYear()}` };
+      }
+
+      function quarterInfo(d) {
+        if (!d || Number.isNaN(d.getTime())) return null;
+        const q = Math.floor(d.getUTCMonth() / 3) + 1;
+        return { key: `${d.getUTCFullYear()}-Q${q}`, label: `Q${q} ${d.getUTCFullYear()}` };
+      }
+
+      function detectCols(headers) {
+        const find = (cands) => {
+          for (const c of cands) {
+            const ex = headers.find((h) => norm(h) === c);
+            if (ex) return ex;
+          }
+          return headers.find((h) => cands.some((c) => norm(h).includes(c))) || '';
+        };
+        return {
+          key: find(['issue key', 'key', 'id']),
+          project: find(['project name', 'project']),
+          summary: find(['summary', 'title']),
+          status: find(['status', 'state']),
+          issueType: find(['issue type', 'type']),
+          created: find(['created', 'created date']),
+          resolved: find(['resolved', 'resolution date', 'closed']),
+          devStart: find(['custom field dev start', 'dev start']),
+          issueComplete: find(['custom field issue complete', 'issue complete']),
+          flagged: find(['flagged', 'flag', 'blocked', 'impediment']),
+          labelCols: headers.filter((h) => norm(h).startsWith('labels')),
+        };
+      }
+
+      function buildRecords() {
+        if (!state.rows.length) return { records: [], filteredToTarget: false, totalRows: 0 };
+        const cols = detectCols(state.headers);
+        let baseRows = state.rows;
+        let filteredToTarget = false;
+        if (cols.project) {
+          const matched = state.rows.filter((r) => String(r[cols.project] || '').trim().toLowerCase() === TARGET_PROJECT.toLowerCase());
+          if (matched.length > 0) {
+            baseRows = matched;
+            filteredToTarget = true;
+          }
+        }
+
         let maxMs = 0;
-        const dates = baseRows.map((r) => {
+        const parsedDates = baseRows.map((r) => {
           const c = cols.created ? parseDateSafe(r[cols.created]) : null;
-          const resDate = cols.resolved ? parseDateSafe(r[cols.resolved]) : null;
-          const devStart = cols.devStart ? parseDateSafe(r[cols.devStart]) : null;
-          const issueComp = cols.issueComplete ? parseDateSafe(r[cols.issueComplete]) : null;
-          [c, resDate, devStart, issueComp].forEach((d) => {
+          const res = cols.resolved ? parseDateSafe(r[cols.resolved]) : null;
+          const ds = cols.devStart ? parseDateSafe(r[cols.devStart]) : null;
+          const ic = cols.issueComplete ? parseDateSafe(r[cols.issueComplete]) : null;
+          [c, res, ds, ic].forEach((d) => {
             if (d && d.getTime() > maxMs) maxMs = d.getTime();
           });
-          return { c, resDate, devStart, issueComp };
+          return { c, res, ds, ic };
         });
         const refDate = maxMs > 0 ? new Date(maxMs) : new Date();
 
-        return baseRows.map((row, idx) => {
-          const { c: createdDate, resDate: resolvedDate, devStart, issueComp } = dates[idx];
-          const key = (cols.key && String(row[cols.key] || '').trim()) || `ITEM-${idx + 1}`;
-          const summary = (cols.summary && String(row[cols.summary] || '').trim()) || '(No summary)';
-          const status = (cols.status && String(row[cols.status] || '').trim()) || 'No Status';
-          const issueType = (cols.issuetype && String(row[cols.issuetype] || '').trim()) || 'Unspecified';
+        const records = baseRows.map((r, idx) => {
+          const { c, res, ds, ic } = parsedDates[idx];
+          const key = (cols.key && String(r[cols.key] || '').trim()) || `ITEM-${idx + 1}`;
+          const summary = (cols.summary && String(r[cols.summary] || '').trim()) || '(No summary)';
+          const status = (cols.status && String(r[cols.status] || '').trim()) || 'No Status';
+          const issueType = (cols.issueType && String(r[cols.issueType] || '').trim()) || 'Unspecified';
           const isEpic = issueType.toLowerCase() === 'epic';
-          const completed = isDone(status, resolvedDate, issueComp);
-          const flagged = isFlaggedOn(row, cols, status);
+          const completed = Boolean(res || ic || ['done', 'closed', 'resolved', 'complete', 'cancelled', 'canceled', 'released'].some((k) => status.toLowerCase().includes(k)));
 
-          const hasReversedCustomDates = Boolean(devStart && issueComp && issueComp.getTime() < devStart.getTime());
-          const cycleDays =
-            devStart && issueComp && !hasReversedCustomDates
-              ? daysBetween(devStart, issueComp)
-              : completed && createdDate && resolvedDate
-              ? daysBetween(createdDate, resolvedDate)
-              : null;
+          let flagged = false;
+          if (cols.flagged) {
+            const fv = String(r[cols.flagged] || '').toLowerCase().trim();
+            if (fv && !['false', 'no', 'none', '0', 'unflagged', 'null', 'nan'].includes(fv)) flagged = true;
+          }
+          if (status.toLowerCase().includes('flagged') || status.toLowerCase().includes('block') || status.toLowerCase().includes('impediment')) flagged = true;
+          cols.labelCols.forEach((lc) => {
+            const lv = String(r[lc] || '').toLowerCase();
+            if (lv.includes('flagged') || lv.includes('blocked') || lv.includes('impediment')) flagged = true;
+          });
 
-          const openAgeDays = !completed && createdDate ? daysBetween(createdDate, refDate) : null;
-          const isAging = !completed && openAgeDays !== null && openAgeDays >= AGING_THRESHOLD_DAYS;
+          const reversed = Boolean(ds && ic && ic.getTime() < ds.getTime());
+          const cycleDays = ds && ic && !reversed ? daysBetween(ds, ic) : completed && c && res ? daysBetween(c, res) : null;
+          const openAgeDays = !completed && c ? daysBetween(c, refDate) : null;
+          const isAging = !completed && openAgeDays !== null && openAgeDays >= AGING_DAYS;
 
-          const anchor = resolvedDate || issueComp || createdDate;
-          const mInfo = getMonthInfo(anchor);
-          const qInfo = getQuarterInfo(anchor);
+          const anchor = res || ic || c;
+          const m = monthInfo(anchor);
+          const q = quarterInfo(anchor);
 
           return {
-            key,
-            summary,
-            status,
-            issueType,
-            isEpic,
-            completed,
-            flagged,
-            cycleDays,
-            openAgeDays,
-            isAging,
-            hasReversedCustomDates,
-            createdDate,
-            resolvedDate,
-            issueComp,
-            monthKey: mInfo?.key || 'Unknown',
-            monthLabel: mInfo?.label || 'Undated',
-            quarterKey: qInfo?.key || 'Unknown',
-            quarterLabel: qInfo?.label || 'Undated',
+            key, summary, status, issueType, isEpic, completed, flagged, reversed,
+            cycleDays, openAgeDays, isAging, c, res, ic,
+            monthKey: m ? m.key : 'Unknown',
+            monthLabel: m ? m.label : 'Undated',
+            quarterKey: q ? q.key : 'Unknown',
+            quarterLabel: q ? q.label : 'Undated',
           };
         });
-      }, [projectScoped.rows, cols]);
 
-      const issueTypes = useMemo(() => {
-        const set = new Set(records.filter((r) => !(excludeEpics && r.isEpic)).map((r) => r.issueType).filter(Boolean));
-        return Array.from(set).sort();
-      }, [records, excludeEpics]);
+        return { records, filteredToTarget, totalRows: state.rows.length };
+      }
 
-      const periods = useMemo(() => {
-        const map = new Map();
+      function renderBarChartSvg(series) {
+        if (!series.length) {
+          return '<div class="text-xs text-slate-500 py-8 text-center bg-slate-50 rounded-lg">No dated items available for comparison.</div>';
+        }
+        const maxVal = Math.max(1, ...series.map((s) => Math.max(s.throughput, s.flagged)));
+        const colsHtml = series
+          .map((s) => {
+            const tPct = Math.round((s.throughput / maxVal) * 100);
+            const fPct = Math.round((s.flagged / maxVal) * 100);
+            return `
+              <div class="flex-1 min-w-[44px] flex flex-col items-center gap-1">
+                <div class="w-full h-36 flex items-end justify-center gap-1 border-b border-slate-200 pb-1">
+                  <div title="Throughput: ${s.throughput}" class="w-3.5 bg-indigo-600 rounded-t" style="height:${Math.max(2, tPct)}%"></div>
+                  <div title="Flagged: ${s.flagged}" class="w-3.5 bg-rose-600 rounded-t" style="height:${s.flagged > 0 ? Math.max(4, fPct) : 0}%"></div>
+                </div>
+                <div class="text-[10px] text-slate-600 truncate w-full text-center" title="${esc(s.period)}">${esc(s.period)}</div>
+                <div class="text-[10px] font-semibold text-slate-800">${s.throughput}${s.flagged > 0 ? ` / ${s.flagged}f` : ''}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="space-y-2">
+            <div class="flex items-center gap-4 text-xs text-slate-600">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-indigo-600 inline-block rounded-xs"></span>Throughput (Done)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-rose-600 inline-block rounded-xs"></span>Flagged Tickets</span>
+            </div>
+            <div class="flex items-end gap-2 overflow-x-auto pt-2">${colsHtml}</div>
+          </div>
+        `;
+      }
+
+      function render() {
+        const { records, filteredToTarget, totalRows } = buildRecords();
+        const hasData = state.rows.length > 0;
+        const issueTypes = Array.from(new Set(records.filter((r) => !(state.excludeEpics && r.isEpic)).map((r) => r.issueType))).sort();
+        const periodsMap = new Map();
         records.forEach((r) => {
-          if (granularity === 'month' && r.monthKey !== 'Unknown') map.set(r.monthKey, r.monthLabel);
-          if (granularity === 'quarter' && r.quarterKey !== 'Unknown') map.set(r.quarterKey, r.quarterLabel);
+          if (state.granularity === 'month' && r.monthKey !== 'Unknown') periodsMap.set(r.monthKey, r.monthLabel);
+          if (state.granularity === 'quarter' && r.quarterKey !== 'Unknown') periodsMap.set(r.quarterKey, r.quarterLabel);
         });
-        return Array.from(map.entries())
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([key, label]) => ({ key, label }));
-      }, [records, granularity]);
+        const periods = Array.from(periodsMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([key, label]) => ({ key, label }));
 
-      const filtered = useMemo(() => {
-        return records.filter((r) => {
-          if (excludeEpics && r.isEpic) return false;
-          if (granularity === 'month' && selectedPeriod !== 'ALL' && r.monthKey !== selectedPeriod) return false;
-          if (granularity === 'quarter' && selectedPeriod !== 'ALL' && r.quarterKey !== selectedPeriod) return false;
-          if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
-          if (focusFilter === 'FLAGGED' && !r.flagged) return false;
-          if (focusFilter === 'OPEN_AGING' && !r.isAging) return false;
+        const filtered = records.filter((r) => {
+          if (state.excludeEpics && r.isEpic) return false;
+          if (state.granularity === 'month' && state.period !== 'ALL' && r.monthKey !== state.period) return false;
+          if (state.granularity === 'quarter' && state.period !== 'ALL' && r.quarterKey !== state.period) return false;
+          if (state.issueType !== 'ALL' && r.issueType !== state.issueType) return false;
+          if (state.focus === 'FLAGGED' && !r.flagged) return false;
+          if (state.focus === 'OPEN_AGING' && !r.isAging) return false;
           return true;
         });
-      }, [records, excludeEpics, granularity, selectedPeriod, issueTypeFilter, focusFilter]);
 
-      const summary = useMemo(() => {
-        const doneItems = filtered.filter((r) => r.completed);
-        const openItems = filtered.filter((r) => !r.completed);
-        const flaggedItems = filtered.filter((r) => r.flagged);
-        const agingItems = openItems.filter((r) => r.isAging);
-        const cycleSamples = filtered.map((r) => r.cycleDays).filter((v) => typeof v === 'number' && !Number.isNaN(v));
-        const avgCycle = average(cycleSamples);
-        const avgOpenAge = average(openItems.map((r) => r.openAgeDays).filter((v) => v !== null));
+        const done = filtered.filter((r) => r.completed);
+        const open = filtered.filter((r) => !r.completed);
+        const flagged = filtered.filter((r) => r.flagged);
+        const aging = open.filter((r) => r.isAging);
+        const avgCycle = avg(filtered.map((r) => r.cycleDays));
+        const avgOpenAge = avg(open.map((r) => r.openAgeDays));
 
-        return {
-          throughput: doneItems.length,
-          avgCycle,
-          cycleSamplesCount: cycleSamples.length,
-          flaggedCount: flaggedItems.length,
-          openCount: openItems.length,
-          agingCount: agingItems.length,
-          avgOpenAge,
-        };
-      }, [filtered]);
-
-      const comparisonSeries = useMemo(() => {
-        const base = records.filter((r) => {
-          if (excludeEpics && r.isEpic) return false;
-          if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
-          if (focusFilter === 'FLAGGED' && !r.flagged) return false;
-          if (focusFilter === 'OPEN_AGING' && !r.isAging) return false;
+        const baseForSeries = records.filter((r) => {
+          if (state.excludeEpics && r.isEpic) return false;
+          if (state.issueType !== 'ALL' && r.issueType !== state.issueType) return false;
+          if (state.focus === 'FLAGGED' && !r.flagged) return false;
+          if (state.focus === 'OPEN_AGING' && !r.isAging) return false;
           return true;
         });
 
         const buckets = new Map();
-        base.forEach((r) => {
-          const key = granularity === 'quarter' ? r.quarterKey : r.monthKey;
-          const label = granularity === 'quarter' ? r.quarterLabel : r.monthLabel;
+        baseForSeries.forEach((r) => {
+          const key = state.granularity === 'quarter' ? r.quarterKey : r.monthKey;
+          const label = state.granularity === 'quarter' ? r.quarterLabel : r.monthLabel;
           if (key === 'Unknown') return;
           if (!buckets.has(key)) buckets.set(key, { key, label, throughput: 0, flagged: 0, cycles: [] });
           const b = buckets.get(key);
@@ -353,500 +268,365 @@
           if (typeof r.cycleDays === 'number' && !Number.isNaN(r.cycleDays)) b.cycles.push(r.cycleDays);
         });
 
-        const sorted = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
-        return sorted.map((b, idx) => {
-          const prev = idx > 0 ? sorted[idx - 1] : null;
-          const avgCycle = average(b.cycles);
-          const prevAvgCycle = prev ? average(prev.cycles) : null;
+        const sortedBuckets = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+        const series = sortedBuckets.map((b, i) => {
+          const prev = i > 0 ? sortedBuckets[i - 1] : null;
+          const cAvg = avg(b.cycles);
+          const pAvg = prev ? avg(prev.cycles) : null;
+          const diff = prev ? b.throughput - prev.throughput : null;
+          const pct = prev && prev.throughput > 0 ? (((b.throughput - prev.throughput) / prev.throughput) * 100).toFixed(1) : null;
           return {
-            key: b.key,
             period: b.label,
             throughput: b.throughput,
             flagged: b.flagged,
-            avgCycle: avgCycle ?? 0,
-            rawAvgCycle: avgCycle,
-            cycleSamples: b.cycles.length,
-            momThroughputDelta: prev ? formatDelta(b.throughput, prev.throughput) : 'Baseline',
-            momFlaggedDelta: prev ? formatDelta(b.flagged, prev.flagged) : 'Baseline',
-            momCycleDelta:
-              avgCycle !== null && prevAvgCycle !== null
-                ? `${avgCycle - prevAvgCycle > 0 ? '+' : ''}${(avgCycle - prevAvgCycle).toFixed(1)}d`
-                : '—',
+            avgCycle: cAvg,
+            deltaText: diff === null ? 'Baseline' : `${diff > 0 ? '+' : ''}${diff}${pct !== null ? ` (${diff > 0 ? '+' : ''}${pct}%)` : ''}`,
+            cycleDelta: cAvg !== null && pAvg !== null ? `${(cAvg - pAvg) > 0 ? '+' : ''}${(cAvg - pAvg).toFixed(1)}d` : '—',
           };
         });
-      }, [records, excludeEpics, granularity, issueTypeFilter, focusFilter]);
 
-      const latestComparison = comparisonSeries.length > 0 ? comparisonSeries[comparisonSeries.length - 1] : null;
-
-      // Outliers for BA view: reversed dates, oldest open items, and sharpest period swings
-      const outliers = useMemo(() => {
-        const reversed = records.filter((r) => !(excludeEpics && r.isEpic) && r.hasReversedCustomDates);
+        const latest = series.length ? series[series.length - 1] : null;
+        const reversedItems = records.filter((r) => !(state.excludeEpics && r.isEpic) && r.reversed);
         const oldestOpen = [...records]
-          .filter((r) => !(excludeEpics && r.isEpic) && !r.completed && typeof r.openAgeDays === 'number')
+          .filter((r) => !(state.excludeEpics && r.isEpic) && !r.completed && typeof r.openAgeDays === 'number')
           .sort((a, b) => b.openAgeDays - a.openAgeDays)
           .slice(0, 5);
 
-        let biggestSwing = null;
-        for (let i = 1; i < comparisonSeries.length; i++) {
-          const curr = comparisonSeries[i];
-          const prev = comparisonSeries[i - 1];
-          const diff = Math.abs(curr.throughput - prev.throughput);
-          if (!biggestSwing || diff > biggestSwing.diff) {
-            biggestSwing = {
-              diff,
-              text: `${prev.period} → ${curr.period}: throughput moved from ${prev.throughput} to ${curr.throughput} (${curr.momThroughputDelta})`,
-            };
-          }
-        }
-
-        return { reversed, oldestOpen, biggestSwing };
-      }, [records, excludeEpics, comparisonSeries]);
-
-      const baChartInsights = useMemo(() => {
-        if (comparisonSeries.length === 0) {
-          return {
-            summary: 'No time-bucketed items available to compare periods.',
-            bullets: [],
-          };
-        }
-        const periodLabel = granularity === 'quarter' ? 'quarter-on-quarter' : 'month-on-month';
-        const bullets = [];
-        if (latestComparison) {
-          bullets.push(
-            `Latest period (${latestComparison.period}) shows ${latestComparison.throughput} completed items (${latestComparison.momThroughputDelta} vs prior period) and ${latestComparison.flagged} flagged tickets (${latestComparison.momFlaggedDelta}).`
-          );
-          bullets.push(
-            latestComparison.rawAvgCycle !== null
-              ? `Cycle time in ${latestComparison.period} averages ${latestComparison.rawAvgCycle}d across ${latestComparison.cycleSamples} dated item(s) (${latestComparison.momCycleDelta} vs prior).`
-              : `Cycle time is sparse/unpopulated in ${latestComparison.period} because start/complete dates are missing on most items.`
-          );
-        }
-        if (outliers.biggestSwing) {
-          bullets.push(`Largest ${periodLabel} swing: ${outliers.biggestSwing.text}.`);
-        }
-        return {
-          summary: `Comparing ${periodLabel} throughput, flagged tickets, and cycle time helps separate genuine delivery shifts from reporting gaps.`,
-          bullets,
-        };
-      }, [comparisonSeries, granularity, latestComparison, outliers]);
-
-      const statusData = useMemo(() => {
-        const map = new Map();
+        const statusMap = new Map();
         filtered.forEach((r) => {
-          if (!map.has(r.status)) map.set(r.status, { status: r.status, count: 0, flagged: 0, aging: 0, cycles: [] });
-          const item = map.get(r.status);
-          item.count++;
-          if (r.flagged) item.flagged++;
-          if (r.isAging) item.aging++;
-          if (typeof r.cycleDays === 'number' && !Number.isNaN(r.cycleDays)) item.cycles.push(r.cycleDays);
+          if (!statusMap.has(r.status)) statusMap.set(r.status, { status: r.status, count: 0, flagged: 0, aging: 0 });
+          const s = statusMap.get(r.status);
+          s.count++;
+          if (r.flagged) s.flagged++;
+          if (r.isAging) s.aging++;
         });
-        return Array.from(map.values()).map((x) => ({
-          ...x,
-          avgCycle: average(x.cycles),
-        }));
-      }, [filtered]);
+        const statuses = Array.from(statusMap.values());
 
-      const hygieneIssues = useMemo(() => {
-        const reversedDates = records.filter((r) => r.hasReversedCustomDates);
-        const missingCompletion = records.filter((r) => r.completed && !r.resolvedDate && !r.issueComp);
-        const staleOpen = records.filter((r) => r.isAging);
-        const epicsMixed = records.filter((r) => r.isEpic);
-
-        return [
+        const hygiene = [
           {
-            id: 'reversed-dates',
             title: 'Issue Complete Earlier Than Dev Start',
-            count: reversedDates.length,
-            note: 'Custom dates are out of chronological order; excluded from cycle time until corrected.',
-            keys: reversedDates.map((i) => i.key),
+            count: reversedItems.length,
+            note: 'Out-of-order custom dates excluded from cycle time.',
+            keys: reversedItems.map((x) => x.key),
           },
           {
-            id: 'missing-completion',
             title: 'Done Items Without Completion Date',
-            count: missingCompletion.length,
-            note: 'Marked Done in status, but neither Resolved nor Issue Complete has a date in the CSV.',
-            keys: missingCompletion.map((i) => i.key),
+            count: records.filter((r) => r.completed && !r.res && !r.ic).length,
+            note: 'Marked Done in status without Resolved or Issue Complete date.',
+            keys: records.filter((r) => r.completed && !r.res && !r.ic).map((x) => x.key),
           },
           {
-            id: 'aging-open',
-            title: `Aging Open Items (>= ${AGING_THRESHOLD_DAYS}d)`,
-            count: staleOpen.length,
-            note: 'Open items sitting for 14+ days that may be stuck, deprioritized, or forgotten.',
-            keys: staleOpen.map((i) => i.key),
+            title: `Aging Open Items (>= ${AGING_DAYS}d)`,
+            count: records.filter((r) => r.isAging).length,
+            note: 'Open items sitting for 14+ days.',
+            keys: records.filter((r) => r.isAging).map((x) => x.key),
           },
           {
-            id: 'epics-in-list',
             title: 'Epics in Issue List',
-            count: epicsMixed.length,
-            note: 'Toggle "Exclude Epics" in the filter bar if you want to focus strictly on execution items.',
-            keys: epicsMixed.map((i) => i.key),
+            count: records.filter((r) => r.isEpic).length,
+            note: 'Toggle Exclude Epics to isolate execution items.',
+            keys: records.filter((r) => r.isEpic).map((x) => x.key),
           },
         ];
-      }, [records]);
 
-      const totalHygieneFlags = useMemo(() => {
-        const keys = new Set();
-        hygieneIssues.forEach((h) => h.keys.forEach((k) => keys.add(k)));
-        return keys.size;
-      }, [hygieneIssues]);
+        const insightRows = state.selectedStatus ? filtered.filter((r) => r.status === state.selectedStatus) : [];
 
-      const insightDetail = useMemo(() => {
-        if (!selectedInsight) return null;
-        const rows = filtered.filter((r) => r.status === selectedInsight);
-        const flaggedInStatus = rows.filter((r) => r.flagged).length;
-        const agingInStatus = rows.filter((r) => r.isAging).length;
-        const avgCycleInStatus = average(rows.map((r) => r.cycleDays).filter((v) => v !== null));
-
-        return {
-          status: selectedInsight,
-          count: rows.length,
-          flaggedInStatus,
-          agingInStatus,
-          avgCycleInStatus,
-          baNote: `${rows.length} items in "${selectedInsight}" (${flaggedInStatus} flagged, ${agingInStatus} aging >= ${AGING_THRESHOLD_DAYS}d, avg cycle ${avgCycleInStatus !== null ? `${avgCycleInStatus}d` : '—'}).`,
-          coachingPrompt: `What typically slows items down in "${selectedInsight}", and what is one small thing we can try for 2 weeks?`,
-          sampleKeys: rows.slice(0, 5).map((r) => r.key),
-        };
-      }, [selectedInsight, filtered]);
-
-      const handleFile = (file) => {
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          setFileName(file.name);
-          setCsvText(String(e.target?.result || ''));
-        };
-        reader.readAsText(file);
-      };
-
-      const chartsOk = Boolean(ResponsiveContainer && ComposedChart && Bar && Line && XAxis && YAxis);
-
-      return (
-        <div className="min-h-screen flex flex-col">
-          <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-            <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-base sm:text-lg font-bold text-slate-900">Team Flow &amp; Jira Diagnostic</h1>
-                <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">
-                  {TARGET_PROJECT}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {hasData && (
-                  <button
-                    type="button"
-                    onClick={() => setTeamSafeView((v) => !v)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
-                      teamSafeView
-                        ? 'bg-emerald-600 text-white border-emerald-700'
-                        : 'bg-amber-50 text-amber-900 border-amber-300'
-                    }`}
-                  >
-                    {teamSafeView ? 'Team-Safe View: ON' : 'Team-Safe View: OFF (BA View)'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                >
-                  {hasData ? 'Upload New Jira CSV' : 'Upload Jira CSV'}
-                </button>
-                {hasData && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCsvText('');
-                      setFileName('');
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {hasData && (
-              <div className="max-w-6xl mx-auto px-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                <div className="flex gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('overview')}
-                    className={`py-2.5 font-medium border-b-2 cursor-pointer ${
-                      activeTab === 'overview' ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600'
-                    }`}
-                  >
-                    Flow &amp; Insights
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('hygiene')}
-                    className={`py-2.5 font-medium border-b-2 cursor-pointer ${
-                      activeTab === 'hygiene' ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-600'
-                    }`}
-                  >
-                    Bad Jira Hygiene ({totalHygieneFlags})
-                  </button>
+        root.innerHTML = `
+          <div class="min-h-screen flex flex-col">
+            <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+              <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h1 class="text-base sm:text-lg font-bold">Team Flow &amp; Jira Diagnostic</h1>
+                  <span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">${esc(TARGET_PROJECT)}</span>
                 </div>
-                <span className="text-slate-500 hidden sm:inline">
-                  {fileName || 'Jira CSV'} • {records.length} items in {TARGET_PROJECT}
-                  {projectScoped.filteredToTarget ? ` (from ${projectScoped.totalBeforeFilter} total rows)` : ''}
-                </span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${hasData ? `<button id="btnSafe" class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${state.teamSafe ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-amber-50 text-amber-900 border-amber-300'}">${state.teamSafe ? 'Team-Safe View: ON' : 'Team-Safe View: OFF (BA View)'}</button>` : ''}
+                  <button id="btnUpload" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">${hasData ? 'Upload New CSV' : 'Upload Jira CSV'}</button>
+                  ${hasData ? `<button id="btnClear" class="px-2.5 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer">Clear</button>` : ''}
+                </div>
               </div>
-            )}
-          </header>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleFile(f);
-              e.target.value = '';
-            }}
-          />
-
-          {!hasData ? (
-            <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-14">
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 p-10 text-center cursor-pointer space-y-2"
-              >
-                <div className="text-base font-bold text-slate-900">Upload your Jira CSV to start</div>
-                <p className="text-xs text-slate-500">
-                  Filters to <strong>{TARGET_PROJECT}</strong> when present. Compares Month-on-Month &amp; Quarter-on-Quarter Cycle Time, Throughput, Flagged tickets, Aging items, and Bad Jira Hygiene.
-                </p>
-              </div>
-            </main>
-          ) : (
-            <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
-              {/* Period Comparison & Quick Filters */}
-              <section className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs">
-                    {[
-                      { id: 'month', label: 'Month on Month' },
-                      { id: 'quarter', label: 'Quarter on Quarter' },
-                    ].map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => {
-                          setGranularity(g.id);
-                          setSelectedPeriod('ALL');
-                        }}
-                        className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                          granularity === g.id ? 'bg-white font-semibold text-slate-900 shadow-2xs' : 'text-slate-600'
-                        }`}
-                      >
-                        {g.label}
-                      </button>
-                    ))}
+              ${hasData ? `
+                <div class="max-w-6xl mx-auto px-4 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <div class="flex gap-4">
+                    <button id="tabOverview" class="py-2.5 font-medium border-b-2 cursor-pointer ${state.tab === 'overview' ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600'}">Flow &amp; Insights</button>
+                    <button id="tabHygiene" class="py-2.5 font-medium border-b-2 cursor-pointer ${state.tab === 'hygiene' ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-600'}">Bad Jira Hygiene</button>
                   </div>
+                  <span class="text-slate-500 hidden sm:inline">${esc(state.fileName || 'CSV')} • ${records.length} items${filteredToTarget ? ` (from ${totalRows})` : ''}</span>
+                </div>
+              ` : ''}
+            </header>
 
-                  <select
-                    value={selectedPeriod}
-                    onChange={(e) => setSelectedPeriod(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                  >
-                    <option value="ALL">All {granularity === 'quarter' ? 'Quarters' : 'Months'}</option>
-                    {periods.map((p) => (
-                      <option key={p.key} value={p.key}>{p.label}</option>
-                    ))}
-                  </select>
+            <input id="fileInput" type="file" accept=".csv,text/csv" class="hidden" />
 
-                  {issueTypes.length > 0 && (
-                    <select
-                      value={issueTypeFilter}
-                      onChange={(e) => setIssueTypeFilter(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                    >
-                      <option value="ALL">Issue Type: All</option>
-                      {issueTypes.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
+            ${!hasData ? `
+              <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-14">
+                <div id="dropZone" class="bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 p-10 text-center cursor-pointer space-y-2">
+                  <div class="text-base font-bold text-slate-900">Click here to upload your Jira CSV</div>
+                  <p class="text-xs text-slate-500">Filters to <strong>${esc(TARGET_PROJECT)}</strong> when present. Compares Month-on-Month &amp; Quarter-on-Quarter Cycle Time, Throughput, Flagged tickets, Aging items, and Bad Jira Hygiene.</p>
+                </div>
+              </main>
+            ` : `
+              <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+                <section class="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <select id="selGran" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                      <option value="month" ${state.granularity === 'month' ? 'selected' : ''}>Month on Month</option>
+                      <option value="quarter" ${state.granularity === 'quarter' ? 'selected' : ''}>Quarter on Quarter</option>
                     </select>
-                  )}
+                    <select id="selPeriod" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                      <option value="ALL">All ${state.granularity === 'quarter' ? 'Quarters' : 'Months'}</option>
+                      ${periods.map((p) => `<option value="${esc(p.key)}" ${state.period === p.key ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+                    </select>
+                    <select id="selType" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                      <option value="ALL">Issue Type: All</option>
+                      ${issueTypes.map((t) => `<option value="${esc(t)}" ${state.issueType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                    </select>
+                    <select id="selFocus" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                      <option value="ALL" ${state.focus === 'ALL' ? 'selected' : ''}>Focus: All Items</option>
+                      <option value="FLAGGED" ${state.focus === 'FLAGGED' ? 'selected' : ''}>Flagged Only (${flagged.length})</option>
+                      <option value="OPEN_AGING" ${state.focus === 'OPEN_AGING' ? 'selected' : ''}>Aging Open &gt;= ${AGING_DAYS}d (${aging.length})</option>
+                    </select>
+                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs cursor-pointer">
+                      <input id="chkEpic" type="checkbox" ${state.excludeEpics ? 'checked' : ''} />
+                      <span>Exclude Epics</span>
+                    </label>
+                  </div>
+                  <div class="text-xs text-slate-500">Showing <strong>${filtered.length}</strong> of ${records.length} items</div>
+                </section>
 
-                  <select
-                    value={focusFilter}
-                    onChange={(e) => setFocusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                  >
-                    <option value="ALL">Focus: All Items</option>
-                    <option value="FLAGGED">Flagged Only ({summary.flaggedCount})</option>
-                    <option value="OPEN_AGING">Aging Open &gt;= {AGING_THRESHOLD_DAYS}d ({summary.agingCount})</option>
-                  </select>
-
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={excludeEpics}
-                      onChange={(e) => {
-                        setExcludeEpics(e.target.checked);
-                        if (e.target.checked && issueTypeFilter === 'Epic') setIssueTypeFilter('ALL');
-                      }}
-                      className="rounded border-slate-300"
-                    />
-                    <span>Exclude Epics</span>
-                  </label>
-                </div>
-
-                <div className="text-xs text-slate-500">
-                  Showing <strong>{filtered.length}</strong> of {records.length} items
-                </div>
-              </section>
-
-              {activeTab === 'overview' ? (
-                <>
-                  {/* 4 Core KPI Cards with Latest MoM / QoQ Delta */}
-                  <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-xl border border-slate-200 p-4">
-                      <div className="text-xs font-semibold text-slate-500 uppercase">Cycle Time (Avg)</div>
-                      <div className="mt-1.5 text-2xl font-bold text-slate-900">
-                        {summary.avgCycle !== null ? `${summary.avgCycle}d` : '—'}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {summary.cycleSamplesCount > 0 ? `${summary.cycleSamplesCount} dated item(s)` : 'No valid start/complete dates'}
-                      </div>
+                ${state.tab === 'overview' ? `
+                  <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-xl border border-slate-200 p-4">
+                      <div class="text-xs font-semibold text-slate-500 uppercase">Cycle Time (Avg)</div>
+                      <div class="mt-1.5 text-2xl font-bold">${avgCycle !== null ? `${avgCycle}d` : '—'}</div>
+                      <div class="mt-1 text-xs text-slate-500">${latest ? `Latest ${esc(latest.period)}: ${latest.cycleDelta}` : 'From start/complete dates'}</div>
                     </div>
-
-                    <div className="bg-white rounded-xl border border-slate-200 p-4">
-                      <div className="text-xs font-semibold text-slate-500 uppercase">Throughput</div>
-                      <div className="mt-1.5 text-2xl font-bold text-slate-900">{summary.throughput}</div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {latestComparison ? `Latest ${latestComparison.period}: ${latestComparison.momThroughputDelta}` : 'Completed items'}
-                      </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-4">
+                      <div class="text-xs font-semibold text-slate-500 uppercase">Throughput</div>
+                      <div class="mt-1.5 text-2xl font-bold">${done.length}</div>
+                      <div class="mt-1 text-xs text-slate-500">${latest ? `Latest ${esc(latest.period)}: ${latest.deltaText}` : 'Completed items'}</div>
                     </div>
-
-                    <div className="bg-white rounded-xl border border-slate-200 p-4">
-                      <div className="text-xs font-semibold text-slate-500 uppercase">Tickets Flagged</div>
-                      <div className="mt-1.5 text-2xl font-bold text-rose-700">{summary.flaggedCount}</div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {latestComparison ? `Latest ${latestComparison.period}: ${latestComparison.momFlaggedDelta}` : 'Flag / blocked indicator'}
-                      </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-4">
+                      <div class="text-xs font-semibold text-slate-500 uppercase">Tickets Flagged</div>
+                      <div class="mt-1.5 text-2xl font-bold text-rose-700">${flagged.length}</div>
+                      <div class="mt-1 text-xs text-slate-500">Flag / blocked indicator</div>
                     </div>
-
-                    <div className="bg-white rounded-xl border border-slate-200 p-4">
-                      <div className="text-xs font-semibold text-slate-500 uppercase">Aging Open (&gt;= {AGING_THRESHOLD_DAYS}d)</div>
-                      <div className="mt-1.5 text-2xl font-bold text-amber-700">{summary.agingCount}</div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {summary.openCount} open total (avg age {summary.avgOpenAge !== null ? `${summary.avgOpenAge}d` : '—'})
-                      </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-4">
+                      <div class="text-xs font-semibold text-slate-500 uppercase">Aging Open (&gt;= ${AGING_DAYS}d)</div>
+                      <div class="mt-1.5 text-2xl font-bold text-amber-700">${aging.length}</div>
+                      <div class="mt-1 text-xs text-slate-500">${open.length} open total (avg ${avgOpenAge !== null ? `${avgOpenAge}d` : '—'})</div>
                     </div>
                   </section>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div className={`${insightDetail ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-6`}>
-                      {/* MoM / QoQ Chart */}
-                      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                        <h2 className="text-sm font-bold text-slate-900">
-                          {granularity === 'quarter' ? 'Quarter-on-Quarter' : 'Month-on-Month'} Comparison — Throughput, Flagged &amp; Avg Cycle Time
-                        </h2>
-                        {chartsOk && comparisonSeries.length > 0 ? (
-                          <div className="h-60 w-full">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <ComposedChart data={comparisonSeries}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                                <YAxis yAxisId="count" tick={{ fontSize: 11 }} />
-                                <YAxis yAxisId="days" orientation="right" tick={{ fontSize: 11 }} />
-                                <Tooltip />
-                                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                                <Bar yAxisId="count" dataKey="throughput" name="Throughput (Done)" fill="#4f46e5" radius={[4, 4, 0, 0]} />
-                                <Bar yAxisId="count" dataKey="flagged" name="Flagged Tickets" fill="#e11d48" radius={[4, 4, 0, 0]} />
-                                <Line yAxisId="days" type="monotone" dataKey="avgCycle" name="Avg Cycle Time (d)" stroke="#0f766e" strokeWidth={2} dot={{ r: 3 }} />
-                              </ComposedChart>
-                            </ResponsiveContainer>
+                  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="${state.selectedStatus ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-6">
+                      <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                        <h2 class="text-sm font-bold">${state.granularity === 'quarter' ? 'Quarter-on-Quarter' : 'Month-on-Month'} Comparison — Throughput &amp; Flagged Tickets</h2>
+                        ${renderBarChartSvg(series)}
+                        ${series.length > 0 ? `
+                          <div class="overflow-x-auto pt-2">
+                            <table class="min-w-full text-xs border-t border-slate-100">
+                              <thead class="text-slate-500 text-left">
+                                <tr>
+                                  <th class="py-1.5 pr-3">Period</th>
+                                  <th class="py-1.5 px-3">Throughput</th>
+                                  <th class="py-1.5 px-3">Change vs Prior</th>
+                                  <th class="py-1.5 px-3">Flagged</th>
+                                  <th class="py-1.5 pl-3">Avg Cycle</th>
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-slate-100">
+                                ${series.map((s) => `
+                                  <tr>
+                                    <td class="py-1.5 pr-3 font-medium">${esc(s.period)}</td>
+                                    <td class="py-1.5 px-3 font-semibold">${s.throughput}</td>
+                                    <td class="py-1.5 px-3 text-slate-600">${esc(s.deltaText)}</td>
+                                    <td class="py-1.5 px-3 text-rose-700 font-semibold">${s.flagged}</td>
+                                    <td class="py-1.5 pl-3">${s.avgCycle !== null ? `${s.avgCycle}d` : '—'}</td>
+                                  </tr>
+                                `).join('')}
+                              </tbody>
+                            </table>
                           </div>
-                        ) : (
-                          <div className="h-36 flex items-center justify-center text-xs text-slate-500 bg-slate-50 rounded-lg">
-                            No dated items available for period comparison.
-                          </div>
-                        )}
+                        ` : ''}
 
-                        {/* BA Chart Insights & Outliers (Hidden when Team-Safe View is ON) */}
-                        {!teamSafeView && (
-                          <div className="p-3 rounded-lg bg-amber-50/90 border border-amber-200 text-xs text-amber-950 space-y-2">
-                            <div className="font-bold">BA Chart Insights &amp; Outliers</div>
-                            <p>{baChartInsights.summary}</p>
-                            {baChartInsights.bullets.length > 0 && (
-                              <ul className="list-disc pl-4 space-y-1">
-                                {baChartInsights.bullets.map((b, idx) => (
-                                  <li key={idx}>{b}</li>
-                                ))}
-                              </ul>
-                            )}
-                            <div className="pt-1 border-t border-amber-200/80 space-y-1">
-                              <div className="font-semibold">Possible Outliers to Inspect:</div>
-                              {outliers.reversed.length > 0 && (
-                                <div>
-                                  Reversed start/complete dates ({outliers.reversed.length}):{' '}
-                                  <span className="font-mono">{outliers.reversed.map((r) => r.key).join(', ')}</span>
-                                </div>
-                              )}
-                              {outliers.oldestOpen.length > 0 && (
-                                <div>
-                                  Oldest open items:{' '}
-                                  <span className="font-mono">
-                                    {outliers.oldestOpen.map((r) => `${r.key} (${r.openAgeDays}d)`).join(', ')}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
+                        ${!state.teamSafe ? `
+                          <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1.5">
+                            <div class="font-bold">BA Chart Insights &amp; Possible Outliers</div>
+                            <div>Latest period (${esc(latest ? latest.period : 'N/A')}): ${latest ? `${latest.throughput} completed (${esc(latest.deltaText)}), ${latest.flagged} flagged, avg cycle ${latest.avgCycle !== null ? `${latest.avgCycle}d` : 'sparse/missing dates'}` : 'no data'}.</div>
+                            ${reversedItems.length ? `<div><strong>Outlier — Complete earlier than Dev Start (${reversedItems.length}):</strong> <span class="font-mono">${esc(reversedItems.map((x) => x.key).join(', '))}</span></div>` : ''}
+                            ${oldestOpen.length ? `<div><strong>Outlier — Oldest open items:</strong> <span class="font-mono">${esc(oldestOpen.map((x) => `${x.key} (${x.openAgeDays}d)`).join(', '))}</span></div>` : ''}
                           </div>
-                        )}
+                        ` : ''}
                       </div>
 
-                      {/* Clickable Status Breakdown for Basic Insights */}
-                      <div className="bg-white rounded-xl border border-slate-200 p-4">
-                        <h2 className="text-sm font-bold text-slate-900 mb-2">
-                          Status Breakdown <span className="text-xs font-normal text-slate-500">(click a status for basic insight)</span>
-                        </h2>
-                        <div className="flex flex-wrap gap-2">
-                          {statusData.map((st) => {
-                            const selected = selectedInsight === st.status;
-                            return (
-                              <button
-                                key={st.status}
-                                type="button"
-                                onClick={() => setSelectedInsight(st.status)}
-                                className={`px-3 py-1.5 rounded-lg text-xs border cursor-pointer ${
-                                  selected
-                                    ? 'bg-indigo-600 text-white border-indigo-700 font-semibold'
-                                    : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50'
-                                }`}
-                              >
-                                {st.status}: <strong>{st.count}</strong>
-                                {st.flagged > 0 ? ` • ${st.flagged} flagged` : ''}
-                                {st.aging > 0 ? ` • ${st.aging} aging` : ''}
-                                {st.avgCycle !== null ? ` • ${st.avgCycle}d cycle` : ''}
-                              </button>
-                            );
-                          })}
+                      <div class="bg-white rounded-xl border border-slate-200 p-4">
+                        <h2 class="text-sm font-bold mb-2">Status Breakdown <span class="text-xs font-normal text-slate-500">(click for basic insight)</span></h2>
+                        <div class="flex flex-wrap gap-2">
+                          ${statuses.map((st) => `
+                            <button data-status="${esc(st.status)}" class="statusBtn px-3 py-1.5 rounded-lg text-xs border cursor-pointer ${state.selectedStatus === st.status ? 'bg-indigo-600 text-white border-indigo-700 font-semibold' : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50'}">
+                              ${esc(st.status)}: <strong>${st.count}</strong>${st.flagged ? ` • ${st.flagged} flagged` : ''}${st.aging ? ` • ${st.aging} aging` : ''}
+                            </button>
+                          `).join('')}
                         </div>
                       </div>
 
-                      {/* Aging & Flagged Items List */}
-                      <div className="bg-white rounded-xl border border-slate-200 p-4">
-                        <h2 className="text-sm font-bold text-slate-900 mb-3">
-                          Aging Open (&gt;= {AGING_THRESHOLD_DAYS}d) &amp; Flagged Tickets
-                        </h2>
-                        <div className="space-y-2 max-h-60 overflow-y-auto">
-                          {filtered
-                            .filter((r) => r.isAging || r.flagged)
-                            .map((r) => (
-                              <div
-                                key={r.key}
-                                className="flex items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2"
-                              >
-                                <div className="min-w-0">
-                                  <span className="font-mono font-bold text-slate-900 mr-2">{r.key}</span>
-                                  <span className="text-slate-700">{r.summary}</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {r.flagged
+                      <div class="bg-white rounded-xl border border-slate-200 p-4">
+                        <h2 class="text-sm font-bold mb-3">Aging Open (&gt;= ${AGING_DAYS}d) &amp; Flagged Tickets</h2>
+                        <div class="space-y-2 max-h-60 overflow-y-auto">
+                          ${filtered.filter((r) => r.isAging || r.flagged).map((r) => `
+                            <div class="flex items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
+                              <div class="min-w-0"><span class="font-mono font-bold mr-2">${esc(r.key)}</span><span>${esc(r.summary)}</span></div>
+                              <div class="flex items-center gap-1.5 shrink-0">
+                                ${r.flagged ? '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold">Flagged</span>' : ''}
+                                ${r.isAging ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">${r.openAgeDays}d open</span>` : ''}
+                              </div>
+                            </div>
+                          `).join('') || '<div class="text-xs text-slate-500 py-4 text-center">No aging or flagged items in this slice.</div>'}
+                        </div>
+                      </div>
+                    </div>
+
+                    ${state.selectedStatus ? `
+                      <aside class="lg:col-span-5">
+                        <div class="bg-white rounded-xl border border-indigo-200 p-5 space-y-3 sticky top-24">
+                          <div class="flex items-start justify-between gap-2">
+                            <h3 class="text-base font-bold">${esc(state.selectedStatus)}</h3>
+                            <button id="btnCloseInsight" class="text-xs text-slate-400 hover:text-slate-700 cursor-pointer">Close</button>
+                          </div>
+                          ${!state.teamSafe ? `
+                            <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                              <div class="font-bold">BA Note</div>
+                              <p>${insightRows.length} items in "${esc(state.selectedStatus)}" (${insightRows.filter((x) => x.flagged).length} flagged, ${insightRows.filter((x) => x.isAging).length} aging &gt;= ${AGING_DAYS}d).</p>
+                              ${insightRows.length ? `<div class="font-mono text-[11px]">Keys: ${esc(insightRows.slice(0, 5).map((x) => x.key).join(', '))}</div>` : ''}
+                            </div>
+                          ` : ''}
+                          <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                            <div class="font-bold">Team Coaching Prompt</div>
+                            <p>What slows work down in "${esc(state.selectedStatus)}", and what small change can we test for 2 weeks?</p>
+                          </div>
+                        </div>
+                      </aside>
+                    ` : ''}
+                  </div>
+                ` : `
+                  <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${hygiene.map((h) => `
+                      <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <h3 class="text-sm font-bold">${esc(h.title)}</h3>
+                          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">${h.count}</span>
+                        </div>
+                        <p class="text-xs text-slate-600">${esc(h.note)}</p>
+                        ${!state.teamSafe && h.keys.length ? `<div class="text-[11px] font-mono text-slate-700 bg-slate-50 p-2 rounded border border-slate-200/70 max-h-24 overflow-y-auto">${esc(h.keys.join(', '))}</div>` : ''}
+                      </div>
+                    `).join('')}
+                  </section>
+                `}
+              </main>
+            `}
+          </div>
+        `;
+
+        const fileInput = document.getElementById('fileInput');
+        if (fileInput) {
+          fileInput.onchange = (e) => {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            state.fileName = f.name;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const res = window.Papa.parse(stripBom(String(ev.target.result || '')), { header: true, skipEmptyLines: true });
+              state.headers = Array.isArray(res.meta && res.meta.fields) ? res.meta.fields.map((x) => String(x).trim()).filter(Boolean) : [];
+              state.rows = Array.isArray(res.data) ? res.data : [];
+              state.period = 'ALL';
+              state.issueType = 'ALL';
+              state.focus = 'ALL';
+              state.selectedStatus = null;
+              render();
+            };
+            reader.readAsText(f);
+          };
+        }
+
+        const openPicker = () => fileInput && fileInput.click();
+        if (document.getElementById('btnUpload')) document.getElementById('btnUpload').onclick = openPicker;
+        if (document.getElementById('dropZone')) document.getElementById('dropZone').onclick = openPicker;
+        if (document.getElementById('btnClear')) {
+          document.getElementById('btnClear').onclick = () => {
+            state.rows = [];
+            state.headers = [];
+            state.fileName = '';
+            state.selectedStatus = null;
+            render();
+          };
+        }
+        if (document.getElementById('btnSafe')) {
+          document.getElementById('btnSafe').onclick = () => {
+            state.teamSafe = !state.teamSafe;
+            render();
+          };
+        }
+        if (document.getElementById('tabOverview')) {
+          document.getElementById('tabOverview').onclick = () => {
+            state.tab = 'overview';
+            render();
+          };
+        }
+        if (document.getElementById('tabHygiene')) {
+          document.getElementById('tabHygiene').onclick = () => {
+            state.tab = 'hygiene';
+            render();
+          };
+        }
+        if (document.getElementById('selGran')) {
+          document.getElementById('selGran').onchange = (e) => {
+            state.granularity = e.target.value;
+            state.period = 'ALL';
+            render();
+          };
+        }
+        if (document.getElementById('selPeriod')) {
+          document.getElementById('selPeriod').onchange = (e) => {
+            state.period = e.target.value;
+            render();
+          };
+        }
+        if (document.getElementById('selType')) {
+          document.getElementById('selType').onchange = (e) => {
+            state.issueType = e.target.value;
+            render();
+          };
+        }
+        if (document.getElementById('selFocus')) {
+          document.getElementById('selFocus').onchange = (e) => {
+            state.focus = e.target.value;
+            render();
+          };
+        }
+        if (document.getElementById('chkEpic')) {
+          document.getElementById('chkEpic').onchange = (e) => {
+            state.excludeEpics = e.target.checked;
+            if (e.target.checked && state.issueType === 'Epic') state.issueType = 'ALL';
+            render();
+          };
+        }
+        document.querySelectorAll('.statusBtn').forEach((btn) => {
+          btn.onclick = () => {
+            state.selectedStatus = btn.getAttribute('data-status');
+            render();
+          };
+        });
+        if (document.getElementById('btnCloseInsight')) {
+          document.getElementById('btnCloseInsight').onclick = () => {
+            state.selectedStatus = null;
+            render();
+          };
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
