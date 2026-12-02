@@ -19,8 +19,9 @@
     const { useState, useMemo, useRef, useEffect } = React;
     const {
       ResponsiveContainer,
-      BarChart,
+      ComposedChart,
       Bar,
+      Line,
       XAxis,
       YAxis,
       CartesianGrid,
@@ -49,7 +50,6 @@
       const str = String(val).trim();
       if (!str || str.toLowerCase() === 'unresolved' || /^-?\d+(\.\d+)?$/.test(str)) return null;
 
-      // Handle Jira format like "02/Dec/26 12:29 PM"
       const jiraMatch = str.match(/^(\d{1,2})\/([A-Za-z]{3})\/(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
       if (jiraMatch) {
         const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
@@ -115,6 +115,16 @@
       return { key: `${y}-Q${q}`, label: `Q${q} ${y}` };
     }
 
+    function formatDelta(current, previous) {
+      if (previous === null || previous === undefined || previous === 0) {
+        return current > 0 ? `+${current} (new)` : '0';
+      }
+      const diff = Number((current - previous).toFixed(1));
+      const pct = Number((((current - previous) / Math.abs(previous)) * 100).toFixed(1));
+      const sign = diff > 0 ? '+' : '';
+      return `${sign}${diff} (${sign}${pct}%)`;
+    }
+
     function detectColumns(headers = []) {
       const findCol = (candidates) => {
         for (const c of candidates) {
@@ -138,7 +148,7 @@
         devStart: findCol(['custom field dev start', 'dev start']),
         issueComplete: findCol(['custom field issue complete', 'issue complete']),
         labelCols,
-        flagged: findCol(['flagged', 'blocked', 'impediment']),
+        flagged: findCol(['flagged', 'flag', 'blocked', 'impediment']),
       };
     }
 
@@ -148,17 +158,17 @@
       return ['done', 'closed', 'resolved', 'complete', 'cancelled', 'canceled', 'released'].some((k) => s.includes(k));
     }
 
-    function isBlockedItem(row, cols, statusText) {
-      const st = String(statusText || '').toLowerCase();
-      if (st.includes('block') || st.includes('impediment')) return true;
+    function isFlaggedOn(row, cols, statusText) {
       if (cols.flagged) {
         const fv = String(row[cols.flagged] || '').toLowerCase().trim();
-        if (fv && !['false', 'no', 'none', '0', 'unflagged'].includes(fv)) return true;
+        if (fv && !['false', 'no', 'none', '0', 'unflagged', 'null', 'nan'].includes(fv)) return true;
       }
+      const st = String(statusText || '').toLowerCase();
+      if (st.includes('flagged') || st.includes('block') || st.includes('impediment')) return true;
       if (Array.isArray(cols.labelCols)) {
         for (const lc of cols.labelCols) {
           const lv = String(row[lc] || '').toLowerCase();
-          if (lv.includes('blocked') || lv.includes('impediment')) return true;
+          if (lv.includes('flagged') || lv.includes('blocked') || lv.includes('impediment')) return true;
         }
       }
       return false;
@@ -169,19 +179,19 @@
       const [fileName, setFileName] = useState('');
       const [teamSafeView, setTeamSafeView] = useState(false);
       const [excludeEpics, setExcludeEpics] = useState(false);
-      const [granularity, setGranularity] = useState('all'); // 'all' | 'quarter' | 'month'
+      const [granularity, setGranularity] = useState('month'); // 'month' | 'quarter'
       const [selectedPeriod, setSelectedPeriod] = useState('ALL');
       const [issueTypeFilter, setIssueTypeFilter] = useState('ALL');
-      const [blockedFilter, setBlockedFilter] = useState('ALL'); // 'ALL' | 'BLOCKED' | 'OPEN_AGING'
+      const [focusFilter, setFocusFilter] = useState('ALL'); // 'ALL' | 'FLAGGED' | 'OPEN_AGING'
       const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'hygiene'
       const [selectedInsight, setSelectedInsight] = useState(null);
       const fileInputRef = useRef(null);
 
       useEffect(() => {
         setSelectedPeriod('ALL');
-        setGranularity('all');
+        setGranularity('month');
         setIssueTypeFilter('ALL');
-        setBlockedFilter('ALL');
+        setFocusFilter('ALL');
         setExcludeEpics(false);
         setSelectedInsight(null);
       }, [csvText]);
@@ -234,7 +244,7 @@
           const issueType = (cols.issuetype && String(row[cols.issuetype] || '').trim()) || 'Unspecified';
           const isEpic = issueType.toLowerCase() === 'epic';
           const completed = isDone(status, resolvedDate, issueComp);
-          const blocked = isBlockedItem(row, cols, status);
+          const flagged = isFlaggedOn(row, cols, status);
 
           const hasReversedCustomDates = Boolean(devStart && issueComp && issueComp.getTime() < devStart.getTime());
           const cycleDays =
@@ -258,7 +268,7 @@
             issueType,
             isEpic,
             completed,
-            blocked,
+            flagged,
             cycleDays,
             openAgeDays,
             isAging,
@@ -296,16 +306,16 @@
           if (granularity === 'month' && selectedPeriod !== 'ALL' && r.monthKey !== selectedPeriod) return false;
           if (granularity === 'quarter' && selectedPeriod !== 'ALL' && r.quarterKey !== selectedPeriod) return false;
           if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
-          if (blockedFilter === 'BLOCKED' && !r.blocked) return false;
-          if (blockedFilter === 'OPEN_AGING' && !r.isAging) return false;
+          if (focusFilter === 'FLAGGED' && !r.flagged) return false;
+          if (focusFilter === 'OPEN_AGING' && !r.isAging) return false;
           return true;
         });
-      }, [records, excludeEpics, granularity, selectedPeriod, issueTypeFilter, blockedFilter]);
+      }, [records, excludeEpics, granularity, selectedPeriod, issueTypeFilter, focusFilter]);
 
       const summary = useMemo(() => {
         const doneItems = filtered.filter((r) => r.completed);
         const openItems = filtered.filter((r) => !r.completed);
-        const blockedItems = filtered.filter((r) => r.blocked);
+        const flaggedItems = filtered.filter((r) => r.flagged);
         const agingItems = openItems.filter((r) => r.isAging);
         const cycleSamples = filtered.map((r) => r.cycleDays).filter((v) => typeof v === 'number' && !Number.isNaN(v));
         const avgCycle = average(cycleSamples);
@@ -315,49 +325,125 @@
           throughput: doneItems.length,
           avgCycle,
           cycleSamplesCount: cycleSamples.length,
-          blockedCount: blockedItems.length,
+          flaggedCount: flaggedItems.length,
           openCount: openItems.length,
           agingCount: agingItems.length,
           avgOpenAge,
         };
       }, [filtered]);
 
-      const periodComparisonData = useMemo(() => {
-        const mode = granularity === 'quarter' ? 'quarter' : 'month';
+      const comparisonSeries = useMemo(() => {
         const base = records.filter((r) => {
           if (excludeEpics && r.isEpic) return false;
           if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
-          if (blockedFilter === 'BLOCKED' && !r.blocked) return false;
-          if (blockedFilter === 'OPEN_AGING' && !r.isAging) return false;
+          if (focusFilter === 'FLAGGED' && !r.flagged) return false;
+          if (focusFilter === 'OPEN_AGING' && !r.isAging) return false;
           return true;
         });
 
         const buckets = new Map();
         base.forEach((r) => {
-          const key = mode === 'quarter' ? r.quarterKey : r.monthKey;
-          const label = mode === 'quarter' ? r.quarterLabel : r.monthLabel;
+          const key = granularity === 'quarter' ? r.quarterKey : r.monthKey;
+          const label = granularity === 'quarter' ? r.quarterLabel : r.monthLabel;
           if (key === 'Unknown') return;
-          if (!buckets.has(key)) buckets.set(key, { key, label, throughput: 0, blocked: 0 });
+          if (!buckets.has(key)) buckets.set(key, { key, label, throughput: 0, flagged: 0, cycles: [] });
           const b = buckets.get(key);
           if (r.completed) b.throughput++;
-          if (r.blocked) b.blocked++;
+          if (r.flagged) b.flagged++;
+          if (typeof r.cycleDays === 'number' && !Number.isNaN(r.cycleDays)) b.cycles.push(r.cycleDays);
         });
 
-        return Array.from(buckets.values())
-          .sort((a, b) => a.key.localeCompare(b.key))
-          .map((b) => ({ period: b.label, throughput: b.throughput, blocked: b.blocked }));
-      }, [records, excludeEpics, granularity, issueTypeFilter, blockedFilter]);
+        const sorted = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+        return sorted.map((b, idx) => {
+          const prev = idx > 0 ? sorted[idx - 1] : null;
+          const avgCycle = average(b.cycles);
+          const prevAvgCycle = prev ? average(prev.cycles) : null;
+          return {
+            key: b.key,
+            period: b.label,
+            throughput: b.throughput,
+            flagged: b.flagged,
+            avgCycle: avgCycle ?? 0,
+            rawAvgCycle: avgCycle,
+            cycleSamples: b.cycles.length,
+            momThroughputDelta: prev ? formatDelta(b.throughput, prev.throughput) : 'Baseline',
+            momFlaggedDelta: prev ? formatDelta(b.flagged, prev.flagged) : 'Baseline',
+            momCycleDelta:
+              avgCycle !== null && prevAvgCycle !== null
+                ? `${avgCycle - prevAvgCycle > 0 ? '+' : ''}${(avgCycle - prevAvgCycle).toFixed(1)}d`
+                : '—',
+          };
+        });
+      }, [records, excludeEpics, granularity, issueTypeFilter, focusFilter]);
+
+      const latestComparison = comparisonSeries.length > 0 ? comparisonSeries[comparisonSeries.length - 1] : null;
+
+      // Outliers for BA view: reversed dates, oldest open items, and sharpest period swings
+      const outliers = useMemo(() => {
+        const reversed = records.filter((r) => !(excludeEpics && r.isEpic) && r.hasReversedCustomDates);
+        const oldestOpen = [...records]
+          .filter((r) => !(excludeEpics && r.isEpic) && !r.completed && typeof r.openAgeDays === 'number')
+          .sort((a, b) => b.openAgeDays - a.openAgeDays)
+          .slice(0, 5);
+
+        let biggestSwing = null;
+        for (let i = 1; i < comparisonSeries.length; i++) {
+          const curr = comparisonSeries[i];
+          const prev = comparisonSeries[i - 1];
+          const diff = Math.abs(curr.throughput - prev.throughput);
+          if (!biggestSwing || diff > biggestSwing.diff) {
+            biggestSwing = {
+              diff,
+              text: `${prev.period} → ${curr.period}: throughput moved from ${prev.throughput} to ${curr.throughput} (${curr.momThroughputDelta})`,
+            };
+          }
+        }
+
+        return { reversed, oldestOpen, biggestSwing };
+      }, [records, excludeEpics, comparisonSeries]);
+
+      const baChartInsights = useMemo(() => {
+        if (comparisonSeries.length === 0) {
+          return {
+            summary: 'No time-bucketed items available to compare periods.',
+            bullets: [],
+          };
+        }
+        const periodLabel = granularity === 'quarter' ? 'quarter-on-quarter' : 'month-on-month';
+        const bullets = [];
+        if (latestComparison) {
+          bullets.push(
+            `Latest period (${latestComparison.period}) shows ${latestComparison.throughput} completed items (${latestComparison.momThroughputDelta} vs prior period) and ${latestComparison.flagged} flagged tickets (${latestComparison.momFlaggedDelta}).`
+          );
+          bullets.push(
+            latestComparison.rawAvgCycle !== null
+              ? `Cycle time in ${latestComparison.period} averages ${latestComparison.rawAvgCycle}d across ${latestComparison.cycleSamples} dated item(s) (${latestComparison.momCycleDelta} vs prior).`
+              : `Cycle time is sparse/unpopulated in ${latestComparison.period} because start/complete dates are missing on most items.`
+          );
+        }
+        if (outliers.biggestSwing) {
+          bullets.push(`Largest ${periodLabel} swing: ${outliers.biggestSwing.text}.`);
+        }
+        return {
+          summary: `Comparing ${periodLabel} throughput, flagged tickets, and cycle time helps separate genuine delivery shifts from reporting gaps.`,
+          bullets,
+        };
+      }, [comparisonSeries, granularity, latestComparison, outliers]);
 
       const statusData = useMemo(() => {
         const map = new Map();
         filtered.forEach((r) => {
-          if (!map.has(r.status)) map.set(r.status, { status: r.status, count: 0, blocked: 0, aging: 0 });
+          if (!map.has(r.status)) map.set(r.status, { status: r.status, count: 0, flagged: 0, aging: 0, cycles: [] });
           const item = map.get(r.status);
           item.count++;
-          if (r.blocked) item.blocked++;
+          if (r.flagged) item.flagged++;
           if (r.isAging) item.aging++;
+          if (typeof r.cycleDays === 'number' && !Number.isNaN(r.cycleDays)) item.cycles.push(r.cycleDays);
         });
-        return Array.from(map.values());
+        return Array.from(map.values()).map((x) => ({
+          ...x,
+          avgCycle: average(x.cycles),
+        }));
       }, [filtered]);
 
       const hygieneIssues = useMemo(() => {
@@ -407,15 +493,17 @@
       const insightDetail = useMemo(() => {
         if (!selectedInsight) return null;
         const rows = filtered.filter((r) => r.status === selectedInsight);
-        const blockedInStatus = rows.filter((r) => r.blocked).length;
+        const flaggedInStatus = rows.filter((r) => r.flagged).length;
         const agingInStatus = rows.filter((r) => r.isAging).length;
+        const avgCycleInStatus = average(rows.map((r) => r.cycleDays).filter((v) => v !== null));
 
         return {
           status: selectedInsight,
           count: rows.length,
-          blockedInStatus,
+          flaggedInStatus,
           agingInStatus,
-          baNote: `${rows.length} items in "${selectedInsight}" (${blockedInStatus} blocked, ${agingInStatus} aging >= ${AGING_THRESHOLD_DAYS}d).`,
+          avgCycleInStatus,
+          baNote: `${rows.length} items in "${selectedInsight}" (${flaggedInStatus} flagged, ${agingInStatus} aging >= ${AGING_THRESHOLD_DAYS}d, avg cycle ${avgCycleInStatus !== null ? `${avgCycleInStatus}d` : '—'}).`,
           coachingPrompt: `What typically slows items down in "${selectedInsight}", and what is one small thing we can try for 2 weeks?`,
           sampleKeys: rows.slice(0, 5).map((r) => r.key),
         };
@@ -431,7 +519,7 @@
         reader.readAsText(file);
       };
 
-      const chartsOk = Boolean(ResponsiveContainer && BarChart && Bar && XAxis && YAxis);
+      const chartsOk = Boolean(ResponsiveContainer && ComposedChart && Bar && Line && XAxis && YAxis);
 
       return (
         <div className="min-h-screen flex flex-col">
@@ -455,7 +543,7 @@
                         : 'bg-amber-50 text-amber-900 border-amber-300'
                     }`}
                   >
-                    {teamSafeView ? 'Team-Safe View: ON' : 'Team-Safe View: OFF'}
+                    {teamSafeView ? 'Team-Safe View: ON' : 'Team-Safe View: OFF (BA View)'}
                   </button>
                 )}
                 <button
@@ -530,7 +618,7 @@
               >
                 <div className="text-base font-bold text-slate-900">Upload your Jira CSV to start</div>
                 <p className="text-xs text-slate-500">
-                  Filters to <strong>{TARGET_PROJECT}</strong> when present. Shows Cycle Time, Throughput, Blocked items, Aging items, Period comparison, and Bad Jira Hygiene.
+                  Filters to <strong>{TARGET_PROJECT}</strong> when present. Compares Month-on-Month &amp; Quarter-on-Quarter Cycle Time, Throughput, Flagged tickets, Aging items, and Bad Jira Hygiene.
                 </p>
               </div>
             </main>
@@ -541,9 +629,8 @@
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs">
                     {[
-                      { id: 'all', label: 'All Time' },
-                      { id: 'quarter', label: 'By Quarter' },
-                      { id: 'month', label: 'By Month' },
+                      { id: 'month', label: 'Month on Month' },
+                      { id: 'quarter', label: 'Quarter on Quarter' },
                     ].map((g) => (
                       <button
                         key={g.id}
@@ -561,18 +648,16 @@
                     ))}
                   </div>
 
-                  {granularity !== 'all' && (
-                    <select
-                      value={selectedPeriod}
-                      onChange={(e) => setSelectedPeriod(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                    >
-                      <option value="ALL">All {granularity === 'quarter' ? 'Quarters' : 'Months'}</option>
-                      {periods.map((p) => (
-                        <option key={p.key} value={p.key}>{p.label}</option>
-                      ))}
-                    </select>
-                  )}
+                  <select
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="ALL">All {granularity === 'quarter' ? 'Quarters' : 'Months'}</option>
+                    {periods.map((p) => (
+                      <option key={p.key} value={p.key}>{p.label}</option>
+                    ))}
+                  </select>
 
                   {issueTypes.length > 0 && (
                     <select
@@ -588,12 +673,12 @@
                   )}
 
                   <select
-                    value={blockedFilter}
-                    onChange={(e) => setBlockedFilter(e.target.value)}
+                    value={focusFilter}
+                    onChange={(e) => setFocusFilter(e.target.value)}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                   >
                     <option value="ALL">Focus: All Items</option>
-                    <option value="BLOCKED">Blocked Only ({summary.blockedCount})</option>
+                    <option value="FLAGGED">Flagged Only ({summary.flaggedCount})</option>
                     <option value="OPEN_AGING">Aging Open &gt;= {AGING_THRESHOLD_DAYS}d ({summary.agingCount})</option>
                   </select>
 
@@ -618,7 +703,7 @@
 
               {activeTab === 'overview' ? (
                 <>
-                  {/* 4 Core KPI Cards */}
+                  {/* 4 Core KPI Cards with Latest MoM / QoQ Delta */}
                   <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
                       <div className="text-xs font-semibold text-slate-500 uppercase">Cycle Time (Avg)</div>
@@ -626,22 +711,24 @@
                         {summary.avgCycle !== null ? `${summary.avgCycle}d` : '—'}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        {summary.cycleSamplesCount > 0
-                          ? `Based on ${summary.cycleSamplesCount} dated item(s)`
-                          : 'No valid start/complete dates'}
+                        {summary.cycleSamplesCount > 0 ? `${summary.cycleSamplesCount} dated item(s)` : 'No valid start/complete dates'}
                       </div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
                       <div className="text-xs font-semibold text-slate-500 uppercase">Throughput</div>
                       <div className="mt-1.5 text-2xl font-bold text-slate-900">{summary.throughput}</div>
-                      <div className="mt-1 text-xs text-slate-500">Completed (Done) items</div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        {latestComparison ? `Latest ${latestComparison.period}: ${latestComparison.momThroughputDelta}` : 'Completed items'}
+                      </div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
-                      <div className="text-xs font-semibold text-slate-500 uppercase">Items Blocked</div>
-                      <div className="mt-1.5 text-2xl font-bold text-rose-700">{summary.blockedCount}</div>
-                      <div className="mt-1 text-xs text-slate-500">Blocked status or label</div>
+                      <div className="text-xs font-semibold text-slate-500 uppercase">Tickets Flagged</div>
+                      <div className="mt-1.5 text-2xl font-bold text-rose-700">{summary.flaggedCount}</div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        {latestComparison ? `Latest ${latestComparison.period}: ${latestComparison.momFlaggedDelta}` : 'Flag / blocked indicator'}
+                      </div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -655,28 +742,62 @@
 
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <div className={`${insightDetail ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-6`}>
-                      {/* Period Comparison Chart */}
-                      <div className="bg-white rounded-xl border border-slate-200 p-4">
-                        <h2 className="text-sm font-bold text-slate-900 mb-3">
-                          Period Comparison ({granularity === 'quarter' ? 'By Quarter' : 'By Month'}) — Throughput &amp; Blocked
+                      {/* MoM / QoQ Chart */}
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                        <h2 className="text-sm font-bold text-slate-900">
+                          {granularity === 'quarter' ? 'Quarter-on-Quarter' : 'Month-on-Month'} Comparison — Throughput, Flagged &amp; Avg Cycle Time
                         </h2>
-                        {chartsOk && periodComparisonData.length > 0 ? (
-                          <div className="h-56 w-full">
+                        {chartsOk && comparisonSeries.length > 0 ? (
+                          <div className="h-60 w-full">
                             <ResponsiveContainer width="100%" height="100%">
-                              <BarChart data={periodComparisonData}>
+                              <ComposedChart data={comparisonSeries}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                                 <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                                <YAxis tick={{ fontSize: 11 }} />
+                                <YAxis yAxisId="count" tick={{ fontSize: 11 }} />
+                                <YAxis yAxisId="days" orientation="right" tick={{ fontSize: 11 }} />
                                 <Tooltip />
                                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                                <Bar dataKey="throughput" name="Throughput (Done)" fill="#4f46e5" radius={[4, 4, 0, 0]} />
-                                <Bar dataKey="blocked" name="Blocked Items" fill="#e11d48" radius={[4, 4, 0, 0]} />
-                              </BarChart>
+                                <Bar yAxisId="count" dataKey="throughput" name="Throughput (Done)" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                                <Bar yAxisId="count" dataKey="flagged" name="Flagged Tickets" fill="#e11d48" radius={[4, 4, 0, 0]} />
+                                <Line yAxisId="days" type="monotone" dataKey="avgCycle" name="Avg Cycle Time (d)" stroke="#0f766e" strokeWidth={2} dot={{ r: 3 }} />
+                              </ComposedChart>
                             </ResponsiveContainer>
                           </div>
                         ) : (
                           <div className="h-36 flex items-center justify-center text-xs text-slate-500 bg-slate-50 rounded-lg">
                             No dated items available for period comparison.
+                          </div>
+                        )}
+
+                        {/* BA Chart Insights & Outliers (Hidden when Team-Safe View is ON) */}
+                        {!teamSafeView && (
+                          <div className="p-3 rounded-lg bg-amber-50/90 border border-amber-200 text-xs text-amber-950 space-y-2">
+                            <div className="font-bold">BA Chart Insights &amp; Outliers</div>
+                            <p>{baChartInsights.summary}</p>
+                            {baChartInsights.bullets.length > 0 && (
+                              <ul className="list-disc pl-4 space-y-1">
+                                {baChartInsights.bullets.map((b, idx) => (
+                                  <li key={idx}>{b}</li>
+                                ))}
+                              </ul>
+                            )}
+                            <div className="pt-1 border-t border-amber-200/80 space-y-1">
+                              <div className="font-semibold">Possible Outliers to Inspect:</div>
+                              {outliers.reversed.length > 0 && (
+                                <div>
+                                  Reversed start/complete dates ({outliers.reversed.length}):{' '}
+                                  <span className="font-mono">{outliers.reversed.map((r) => r.key).join(', ')}</span>
+                                </div>
+                              )}
+                              {outliers.oldestOpen.length > 0 && (
+                                <div>
+                                  Oldest open items:{' '}
+                                  <span className="font-mono">
+                                    {outliers.oldestOpen.map((r) => `${r.key} (${r.openAgeDays}d)`).join(', ')}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -701,22 +822,23 @@
                                 }`}
                               >
                                 {st.status}: <strong>{st.count}</strong>
-                                {st.blocked > 0 ? ` • ${st.blocked} blocked` : ''}
+                                {st.flagged > 0 ? ` • ${st.flagged} flagged` : ''}
                                 {st.aging > 0 ? ` • ${st.aging} aging` : ''}
+                                {st.avgCycle !== null ? ` • ${st.avgCycle}d cycle` : ''}
                               </button>
                             );
                           })}
                         </div>
                       </div>
 
-                      {/* Aging & Blocked Items List */}
+                      {/* Aging & Flagged Items List */}
                       <div className="bg-white rounded-xl border border-slate-200 p-4">
                         <h2 className="text-sm font-bold text-slate-900 mb-3">
-                          Aging Open (&gt;= {AGING_THRESHOLD_DAYS}d) &amp; Blocked Items
+                          Aging Open (&gt;= {AGING_THRESHOLD_DAYS}d) &amp; Flagged Tickets
                         </h2>
                         <div className="space-y-2 max-h-60 overflow-y-auto">
                           {filtered
-                            .filter((r) => r.isAging || r.blocked)
+                            .filter((r) => r.isAging || r.flagged)
                             .map((r) => (
                               <div
                                 key={r.key}
@@ -727,91 +849,4 @@
                                   <span className="text-slate-700">{r.summary}</span>
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                  {r.blocked && (
-                                    <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold">Blocked</span>
-                                  )}
-                                  {r.isAging && (
-                                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
-                                      {r.openAgeDays}d open
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          {filtered.filter((r) => r.isAging || r.blocked).length === 0 && (
-                            <div className="text-xs text-slate-500 py-4 text-center">
-                              No aging (&gt;= {AGING_THRESHOLD_DAYS}d) or blocked items in this slice.
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Basic Insight Panel */}
-                    {insightDetail && (
-                      <aside className="lg:col-span-5">
-                        <div className="bg-white rounded-xl border border-indigo-200 p-5 space-y-3 sticky top-24">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-base font-bold text-slate-900">{insightDetail.status}</h3>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedInsight(null)}
-                              className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
-                            >
-                              Close
-                            </button>
-                          </div>
-
-                          {!teamSafeView && (
-                            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1.5">
-                              <div className="font-bold">BA Note</div>
-                              <p>{insightDetail.baNote}</p>
-                              {insightDetail.sampleKeys.length > 0 && (
-                                <div className="font-mono text-[11px] text-amber-900">
-                                  Check keys: {insightDetail.sampleKeys.join(', ')}
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
-                            <div className="font-bold">Team Coaching Prompt</div>
-                            <p>{insightDetail.coachingPrompt}</p>
-                          </div>
-                        </div>
-                      </aside>
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* Bad Jira Hygiene Tab */
-                <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {hygieneIssues.map((h) => (
-                    <div key={h.id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">{h.title}</h3>
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
-                          {h.count}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600">{h.note}</p>
-                      {!teamSafeView && h.keys.length > 0 && (
-                        <div className="text-[11px] font-mono text-slate-700 bg-slate-50 p-2 rounded border border-slate-200/70 max-h-24 overflow-y-auto">
-                          {h.keys.join(', ')}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </section>
-              )}
-            </main>
-          )}
-        </div>
-      );
-    }
-
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<FlowDiagnosticApp />);
-  </script>
-</body>
-</html>
+                                  {r.flagged
