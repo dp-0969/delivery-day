@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Team Flow &amp; Jira Diagnostic</title>
+  <title>Home Zone - User &amp; Access Flow Diagnostic</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -28,6 +28,7 @@
       Legend,
     } = window.Recharts || {};
 
+    const TARGET_PROJECT = 'Home Zone - User & Access';
     const AGING_THRESHOLD_DAYS = 14;
 
     function normHeader(h) {
@@ -46,7 +47,28 @@
     function parseDateSafe(val) {
       if (val === null || val === undefined) return null;
       const str = String(val).trim();
-      if (!str || /^-?\d+(\.\d+)?$/.test(str)) return null;
+      if (!str || str.toLowerCase() === 'unresolved' || /^-?\d+(\.\d+)?$/.test(str)) return null;
+
+      // Handle Jira format like "02/Dec/26 12:29 PM"
+      const jiraMatch = str.match(/^(\d{1,2})\/([A-Za-z]{3})\/(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+      if (jiraMatch) {
+        const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+        const day = Number(jiraMatch[1]);
+        const month = months[jiraMatch[2].toLowerCase()];
+        let year = Number(jiraMatch[3]);
+        if (year < 100) year += year >= 70 ? 1900 : 2000;
+        let hour = Number(jiraMatch[4]);
+        const minute = Number(jiraMatch[5]);
+        const second = Number(jiraMatch[6] || 0);
+        const ampm = (jiraMatch[7] || '').toUpperCase();
+        if (ampm === 'PM' && hour < 12) hour += 12;
+        if (ampm === 'AM' && hour === 12) hour = 0;
+        if (month !== undefined) {
+          const d = new Date(Date.UTC(year, month, day, hour, minute, second));
+          if (!Number.isNaN(d.getTime())) return d;
+        }
+      }
+
       const normalized = str.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
       const direct = new Date(normalized);
       if (!Number.isNaN(direct.getTime())) return direct;
@@ -102,21 +124,26 @@
         return headers.find((h) => candidates.some((c) => normHeader(h).includes(c))) || '';
       };
 
+      const labelCols = headers.filter((h) => normHeader(h).startsWith('labels'));
+
       return {
         key: findCol(['issue key', 'key', 'issue id', 'id']),
+        project: findCol(['project name', 'project']),
         summary: findCol(['summary', 'title']),
         status: findCol(['status', 'state']),
         issuetype: findCol(['issue type', 'issuetype', 'type']),
         priority: findCol(['priority']),
         created: findCol(['created', 'created date', 'date created']),
         resolved: findCol(['resolved', 'resolution date', 'resolved date', 'closed', 'completed']),
-        labels: findCol(['labels', 'label']),
+        devStart: findCol(['custom field dev start', 'dev start']),
+        issueComplete: findCol(['custom field issue complete', 'issue complete']),
+        labelCols,
         flagged: findCol(['flagged', 'blocked', 'impediment']),
       };
     }
 
-    function isDone(statusText, resolvedDate) {
-      if (resolvedDate) return true;
+    function isDone(statusText, resolvedDate, issueCompleteDate) {
+      if (resolvedDate || issueCompleteDate) return true;
       const s = String(statusText || '').toLowerCase();
       return ['done', 'closed', 'resolved', 'complete', 'cancelled', 'canceled', 'released'].some((k) => s.includes(k));
     }
@@ -128,9 +155,11 @@
         const fv = String(row[cols.flagged] || '').toLowerCase().trim();
         if (fv && !['false', 'no', 'none', '0', 'unflagged'].includes(fv)) return true;
       }
-      if (cols.labels) {
-        const lv = String(row[cols.labels] || '').toLowerCase();
-        if (lv.includes('blocked') || lv.includes('impediment')) return true;
+      if (Array.isArray(cols.labelCols)) {
+        for (const lc of cols.labelCols) {
+          const lv = String(row[lc] || '').toLowerCase();
+          if (lv.includes('blocked') || lv.includes('impediment')) return true;
+        }
       }
       return false;
     }
@@ -139,6 +168,7 @@
       const [csvText, setCsvText] = useState('');
       const [fileName, setFileName] = useState('');
       const [teamSafeView, setTeamSafeView] = useState(false);
+      const [excludeEpics, setExcludeEpics] = useState(false);
       const [granularity, setGranularity] = useState('all'); // 'all' | 'quarter' | 'month'
       const [selectedPeriod, setSelectedPeriod] = useState('ALL');
       const [issueTypeFilter, setIssueTypeFilter] = useState('ALL');
@@ -152,6 +182,7 @@
         setGranularity('all');
         setIssueTypeFilter('ALL');
         setBlockedFilter('ALL');
+        setExcludeEpics(false);
         setSelectedInsight(null);
       }, [csvText]);
 
@@ -167,32 +198,56 @@
       const hasData = csvText.trim().length > 0 && parsed.headers.length > 0;
       const cols = useMemo(() => detectColumns(parsed.headers), [parsed.headers]);
 
+      const projectScoped = useMemo(() => {
+        if (!parsed.rows.length) return { rows: [], filteredToTarget: false, totalBeforeFilter: 0 };
+        if (!cols.project) return { rows: parsed.rows, filteredToTarget: false, totalBeforeFilter: parsed.rows.length };
+        const matched = parsed.rows.filter(
+          (r) => String(r[cols.project] || '').trim().toLowerCase() === TARGET_PROJECT.toLowerCase()
+        );
+        if (matched.length > 0) {
+          return { rows: matched, filteredToTarget: true, totalBeforeFilter: parsed.rows.length };
+        }
+        return { rows: parsed.rows, filteredToTarget: false, totalBeforeFilter: parsed.rows.length };
+      }, [parsed.rows, cols.project]);
+
       const records = useMemo(() => {
-        if (!parsed.rows.length) return [];
+        const baseRows = projectScoped.rows;
+        if (!baseRows.length) return [];
         let maxMs = 0;
-        const dates = parsed.rows.map((r) => {
+        const dates = baseRows.map((r) => {
           const c = cols.created ? parseDateSafe(r[cols.created]) : null;
           const resDate = cols.resolved ? parseDateSafe(r[cols.resolved]) : null;
-          if (c && c.getTime() > maxMs) maxMs = c.getTime();
-          if (resDate && resDate.getTime() > maxMs) maxMs = resDate.getTime();
-          return { c, resDate };
+          const devStart = cols.devStart ? parseDateSafe(r[cols.devStart]) : null;
+          const issueComp = cols.issueComplete ? parseDateSafe(r[cols.issueComplete]) : null;
+          [c, resDate, devStart, issueComp].forEach((d) => {
+            if (d && d.getTime() > maxMs) maxMs = d.getTime();
+          });
+          return { c, resDate, devStart, issueComp };
         });
         const refDate = maxMs > 0 ? new Date(maxMs) : new Date();
 
-        return parsed.rows.map((row, idx) => {
-          const { c: createdDate, resDate: resolvedDate } = dates[idx];
+        return baseRows.map((row, idx) => {
+          const { c: createdDate, resDate: resolvedDate, devStart, issueComp } = dates[idx];
           const key = (cols.key && String(row[cols.key] || '').trim()) || `ITEM-${idx + 1}`;
           const summary = (cols.summary && String(row[cols.summary] || '').trim()) || '(No summary)';
           const status = (cols.status && String(row[cols.status] || '').trim()) || 'No Status';
           const issueType = (cols.issuetype && String(row[cols.issuetype] || '').trim()) || 'Unspecified';
-          const completed = isDone(status, resolvedDate);
+          const isEpic = issueType.toLowerCase() === 'epic';
+          const completed = isDone(status, resolvedDate, issueComp);
           const blocked = isBlockedItem(row, cols, status);
 
-          const cycleDays = completed && createdDate && resolvedDate ? daysBetween(createdDate, resolvedDate) : null;
+          const hasReversedCustomDates = Boolean(devStart && issueComp && issueComp.getTime() < devStart.getTime());
+          const cycleDays =
+            devStart && issueComp && !hasReversedCustomDates
+              ? daysBetween(devStart, issueComp)
+              : completed && createdDate && resolvedDate
+              ? daysBetween(createdDate, resolvedDate)
+              : null;
+
           const openAgeDays = !completed && createdDate ? daysBetween(createdDate, refDate) : null;
           const isAging = !completed && openAgeDays !== null && openAgeDays >= AGING_THRESHOLD_DAYS;
 
-          const anchor = completed ? (resolvedDate || createdDate) : createdDate;
+          const anchor = resolvedDate || issueComp || createdDate;
           const mInfo = getMonthInfo(anchor);
           const qInfo = getQuarterInfo(anchor);
 
@@ -201,25 +256,28 @@
             summary,
             status,
             issueType,
+            isEpic,
             completed,
             blocked,
             cycleDays,
             openAgeDays,
             isAging,
+            hasReversedCustomDates,
             createdDate,
             resolvedDate,
+            issueComp,
             monthKey: mInfo?.key || 'Unknown',
             monthLabel: mInfo?.label || 'Undated',
             quarterKey: qInfo?.key || 'Unknown',
             quarterLabel: qInfo?.label || 'Undated',
           };
         });
-      }, [parsed.rows, cols]);
+      }, [projectScoped.rows, cols]);
 
       const issueTypes = useMemo(() => {
-        const set = new Set(records.map((r) => r.issueType).filter(Boolean));
+        const set = new Set(records.filter((r) => !(excludeEpics && r.isEpic)).map((r) => r.issueType).filter(Boolean));
         return Array.from(set).sort();
-      }, [records]);
+      }, [records, excludeEpics]);
 
       const periods = useMemo(() => {
         const map = new Map();
@@ -234,6 +292,7 @@
 
       const filtered = useMemo(() => {
         return records.filter((r) => {
+          if (excludeEpics && r.isEpic) return false;
           if (granularity === 'month' && selectedPeriod !== 'ALL' && r.monthKey !== selectedPeriod) return false;
           if (granularity === 'quarter' && selectedPeriod !== 'ALL' && r.quarterKey !== selectedPeriod) return false;
           if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
@@ -241,24 +300,24 @@
           if (blockedFilter === 'OPEN_AGING' && !r.isAging) return false;
           return true;
         });
-      }, [records, granularity, selectedPeriod, issueTypeFilter, blockedFilter]);
+      }, [records, excludeEpics, granularity, selectedPeriod, issueTypeFilter, blockedFilter]);
 
       const summary = useMemo(() => {
         const doneItems = filtered.filter((r) => r.completed);
         const openItems = filtered.filter((r) => !r.completed);
         const blockedItems = filtered.filter((r) => r.blocked);
         const agingItems = openItems.filter((r) => r.isAging);
-        const avgCycle = average(doneItems.map((r) => r.cycleDays).filter((v) => v !== null));
+        const cycleSamples = filtered.map((r) => r.cycleDays).filter((v) => typeof v === 'number' && !Number.isNaN(v));
+        const avgCycle = average(cycleSamples);
         const avgOpenAge = average(openItems.map((r) => r.openAgeDays).filter((v) => v !== null));
 
         return {
           throughput: doneItems.length,
           avgCycle,
+          cycleSamplesCount: cycleSamples.length,
           blockedCount: blockedItems.length,
-          blockedItems,
           openCount: openItems.length,
           agingCount: agingItems.length,
-          agingItems,
           avgOpenAge,
         };
       }, [filtered]);
@@ -266,6 +325,7 @@
       const periodComparisonData = useMemo(() => {
         const mode = granularity === 'quarter' ? 'quarter' : 'month';
         const base = records.filter((r) => {
+          if (excludeEpics && r.isEpic) return false;
           if (issueTypeFilter !== 'ALL' && r.issueType !== issueTypeFilter) return false;
           if (blockedFilter === 'BLOCKED' && !r.blocked) return false;
           if (blockedFilter === 'OPEN_AGING' && !r.isAging) return false;
@@ -277,81 +337,63 @@
           const key = mode === 'quarter' ? r.quarterKey : r.monthKey;
           const label = mode === 'quarter' ? r.quarterLabel : r.monthLabel;
           if (key === 'Unknown') return;
-          if (!buckets.has(key)) buckets.set(key, { key, label, throughput: 0, blocked: 0, cycles: [] });
+          if (!buckets.has(key)) buckets.set(key, { key, label, throughput: 0, blocked: 0 });
           const b = buckets.get(key);
-          if (r.completed) {
-            b.throughput++;
-            if (r.cycleDays !== null) b.cycles.push(r.cycleDays);
-          }
+          if (r.completed) b.throughput++;
           if (r.blocked) b.blocked++;
         });
 
         return Array.from(buckets.values())
           .sort((a, b) => a.key.localeCompare(b.key))
-          .map((b) => ({
-            period: b.label,
-            throughput: b.throughput,
-            blocked: b.blocked,
-            avgCycle: average(b.cycles) ?? 0,
-          }));
-      }, [records, granularity, issueTypeFilter, blockedFilter]);
+          .map((b) => ({ period: b.label, throughput: b.throughput, blocked: b.blocked }));
+      }, [records, excludeEpics, granularity, issueTypeFilter, blockedFilter]);
 
       const statusData = useMemo(() => {
         const map = new Map();
         filtered.forEach((r) => {
-          if (!map.has(r.status)) map.set(r.status, { status: r.status, count: 0, blocked: 0, aging: 0, durations: [] });
+          if (!map.has(r.status)) map.set(r.status, { status: r.status, count: 0, blocked: 0, aging: 0 });
           const item = map.get(r.status);
           item.count++;
           if (r.blocked) item.blocked++;
           if (r.isAging) item.aging++;
-          const d = r.completed ? r.cycleDays : r.openAgeDays;
-          if (d !== null) item.durations.push(d);
         });
-        return Array.from(map.values()).map((x) => ({
-          ...x,
-          avgDays: average(x.durations) ?? 0,
-        }));
+        return Array.from(map.values());
       }, [filtered]);
 
       const hygieneIssues = useMemo(() => {
-        const sameDay = records.filter((r) => r.completed && r.cycleDays !== null && r.cycleDays <= 0.5);
-        const monthEnd = records.filter((r) => {
-          const d = r.resolvedDate;
-          if (!r.completed || !d) return false;
-          const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-          return d.getUTCDate() >= lastDay - 1;
-        });
-        const missingDates = records.filter((r) => !r.createdDate || (r.completed && !r.resolvedDate));
+        const reversedDates = records.filter((r) => r.hasReversedCustomDates);
+        const missingCompletion = records.filter((r) => r.completed && !r.resolvedDate && !r.issueComp);
         const staleOpen = records.filter((r) => r.isAging);
+        const epicsMixed = records.filter((r) => r.isEpic);
 
         return [
           {
-            id: 'same-day',
-            title: 'Same-Day / Near-Zero Closures (<= 0.5d)',
-            count: sameDay.length,
-            note: 'Can pull average cycle time down if trivial or retroactive tickets are mixed in.',
-            keys: sameDay.map((i) => i.key),
+            id: 'reversed-dates',
+            title: 'Issue Complete Earlier Than Dev Start',
+            count: reversedDates.length,
+            note: 'Custom dates are out of chronological order; excluded from cycle time until corrected.',
+            keys: reversedDates.map((i) => i.key),
           },
           {
-            id: 'month-end',
-            title: 'Month-End Batch Completions',
-            count: monthEnd.length,
-            note: 'Can create month-end throughput spikes if tickets are updated in batches.',
-            keys: monthEnd.map((i) => i.key),
+            id: 'missing-completion',
+            title: 'Done Items Without Completion Date',
+            count: missingCompletion.length,
+            note: 'Marked Done in status, but neither Resolved nor Issue Complete has a date in the CSV.',
+            keys: missingCompletion.map((i) => i.key),
           },
           {
             id: 'aging-open',
             title: `Aging Open Items (>= ${AGING_THRESHOLD_DAYS}d)`,
             count: staleOpen.length,
-            note: 'May signal stuck work, hidden blockers, or forgotten items still open.',
+            note: 'Open items sitting for 14+ days that may be stuck, deprioritized, or forgotten.',
             keys: staleOpen.map((i) => i.key),
           },
           {
-            id: 'missing-dates',
-            title: 'Missing or Unparseable Dates',
-            count: missingDates.length,
-            note: 'Items missing Created or Resolved dates cannot be included in duration or period slices.',
-            keys: missingDates.map((i) => i.key),
+            id: 'epics-in-list',
+            title: 'Epics in Issue List',
+            count: epicsMixed.length,
+            note: 'Toggle "Exclude Epics" in the filter bar if you want to focus strictly on execution items.',
+            keys: epicsMixed.map((i) => i.key),
           },
         ];
       }, [records]);
@@ -365,17 +407,15 @@
       const insightDetail = useMemo(() => {
         if (!selectedInsight) return null;
         const rows = filtered.filter((r) => r.status === selectedInsight);
-        const avgD = average(rows.map((r) => (r.completed ? r.cycleDays : r.openAgeDays)).filter((v) => v !== null));
         const blockedInStatus = rows.filter((r) => r.blocked).length;
         const agingInStatus = rows.filter((r) => r.isAging).length;
 
         return {
           status: selectedInsight,
           count: rows.length,
-          avgD,
           blockedInStatus,
           agingInStatus,
-          baNote: `${rows.length} items in "${selectedInsight}" (avg ${avgD ?? '—'}d, ${blockedInStatus} blocked, ${agingInStatus} aging >= ${AGING_THRESHOLD_DAYS}d). Check if items pile up here or stall waiting on external input.`,
+          baNote: `${rows.length} items in "${selectedInsight}" (${blockedInStatus} blocked, ${agingInStatus} aging >= ${AGING_THRESHOLD_DAYS}d).`,
           coachingPrompt: `What typically slows items down in "${selectedInsight}", and what is one small thing we can try for 2 weeks?`,
           sampleKeys: rows.slice(0, 5).map((r) => r.key),
         };
@@ -397,10 +437,10 @@
         <div className="min-h-screen flex flex-col">
           <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
             <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-base sm:text-lg font-bold text-slate-900">Team Flow &amp; Jira Diagnostic</h1>
-                <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                  Jira CSV Only
+                <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">
+                  {TARGET_PROJECT}
                 </span>
               </div>
 
@@ -463,7 +503,8 @@
                   </button>
                 </div>
                 <span className="text-slate-500 hidden sm:inline">
-                  {fileName || 'Jira CSV'} • {records.length} items • {parsed.headers.length} columns
+                  {fileName || 'Jira CSV'} • {records.length} items in {TARGET_PROJECT}
+                  {projectScoped.filteredToTarget ? ` (from ${projectScoped.totalBeforeFilter} total rows)` : ''}
                 </span>
               </div>
             )}
@@ -489,7 +530,7 @@
               >
                 <div className="text-base font-bold text-slate-900">Upload your Jira CSV to start</div>
                 <p className="text-xs text-slate-500">
-                  No sample data loaded. Looks at Cycle Time (Created to Resolved), Throughput, Blocked items, Aging items, Period comparison, and Bad Jira Hygiene.
+                  Filters to <strong>{TARGET_PROJECT}</strong> when present. Shows Cycle Time, Throughput, Blocked items, Aging items, Period comparison, and Bad Jira Hygiene.
                 </p>
               </div>
             </main>
@@ -555,6 +596,19 @@
                     <option value="BLOCKED">Blocked Only ({summary.blockedCount})</option>
                     <option value="OPEN_AGING">Aging Open &gt;= {AGING_THRESHOLD_DAYS}d ({summary.agingCount})</option>
                   </select>
+
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={excludeEpics}
+                      onChange={(e) => {
+                        setExcludeEpics(e.target.checked);
+                        if (e.target.checked && issueTypeFilter === 'Epic') setIssueTypeFilter('ALL');
+                      }}
+                      className="rounded border-slate-300"
+                    />
+                    <span>Exclude Epics</span>
+                  </label>
                 </div>
 
                 <div className="text-xs text-slate-500">
@@ -564,26 +618,30 @@
 
               {activeTab === 'overview' ? (
                 <>
-                  {/* 4 Core KPI Cards (No Percentiles) */}
+                  {/* 4 Core KPI Cards */}
                   <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
                       <div className="text-xs font-semibold text-slate-500 uppercase">Cycle Time (Avg)</div>
                       <div className="mt-1.5 text-2xl font-bold text-slate-900">
                         {summary.avgCycle !== null ? `${summary.avgCycle}d` : '—'}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500">Created to Resolved (done items)</div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        {summary.cycleSamplesCount > 0
+                          ? `Based on ${summary.cycleSamplesCount} dated item(s)`
+                          : 'No valid start/complete dates'}
+                      </div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
                       <div className="text-xs font-semibold text-slate-500 uppercase">Throughput</div>
                       <div className="mt-1.5 text-2xl font-bold text-slate-900">{summary.throughput}</div>
-                      <div className="mt-1 text-xs text-slate-500">Completed items in slice</div>
+                      <div className="mt-1 text-xs text-slate-500">Completed (Done) items</div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
                       <div className="text-xs font-semibold text-slate-500 uppercase">Items Blocked</div>
                       <div className="mt-1.5 text-2xl font-bold text-rose-700">{summary.blockedCount}</div>
-                      <div className="mt-1 text-xs text-slate-500">Flagged, blocked status, or label</div>
+                      <div className="mt-1 text-xs text-slate-500">Blocked status or label</div>
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -642,7 +700,7 @@
                                     : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50'
                                 }`}
                               >
-                                {st.status}: <strong>{st.count}</strong> • avg {st.avgDays}d
+                                {st.status}: <strong>{st.count}</strong>
                                 {st.blocked > 0 ? ` • ${st.blocked} blocked` : ''}
                                 {st.aging > 0 ? ` • ${st.aging} aging` : ''}
                               </button>
